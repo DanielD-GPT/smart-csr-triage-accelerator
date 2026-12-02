@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv venv
+      - run: uv pip sync --python .venv/bin/python --require-hashes requirements-dev.lock
+      - run: uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ruff format --check
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync python scripts/export_schemas.py --check
+      - run: uv run --no-sync python scripts/create_agent.py
+      - run: uv run --no-sync python scripts/smoke_triage.py
+      - run: uv run --no-sync pytest
