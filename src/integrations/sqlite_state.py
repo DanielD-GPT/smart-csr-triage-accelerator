@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 from collections.abc import AsyncIterator, Callable
 from contextlib import closing
@@ -26,6 +27,9 @@ class SQLiteState:
                 CREATE TABLE IF NOT EXISTS groups (
                     fingerprint TEXT PRIMARY KEY, leader TEXT NOT NULL, body TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS reconciliation (
+                    day TEXT PRIMARY KEY, data TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS inbox (
                     id TEXT PRIMARY KEY, session TEXT NOT NULL, body BLOB NOT NULL,
                     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending',
@@ -34,6 +38,17 @@ class SQLiteState:
             """)
 
         await self.run(schema)
+
+    async def save_reconciliation(self, day: str, counts: dict[str, int]) -> None:
+        await self.run(
+            lambda db: (
+                db.execute(
+                    "INSERT INTO reconciliation VALUES (?,?) "
+                    "ON CONFLICT(day) DO UPDATE SET data=excluded.data",
+                    (day, json.dumps(counts)),
+                ).rowcount
+            )
+        )
 
     async def run[T](self, operation: Callable[[sqlite3.Connection], T]) -> T:
         def work() -> T:

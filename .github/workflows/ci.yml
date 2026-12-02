@@ -28,3 +28,4 @@ jobs:
       - run: uv run --no-sync python scripts/create_agent.py
       - run: uv run --no-sync python scripts/smoke_triage.py
       - run: uv run --no-sync pytest
+      - run: uv run --no-sync python eval/replay.py

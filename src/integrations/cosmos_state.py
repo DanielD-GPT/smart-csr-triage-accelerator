@@ -40,6 +40,17 @@ class CosmosState:
     def __init__(self, database: DatabaseProxy) -> None:
         self.decisions = database.get_container_client("decisions")
         self.groups = database.get_container_client("groups")
+        self.reconciliation = database.get_container_client("reconciliation")
+
+    async def save_reconciliation(self, day: str, counts: dict[str, int]) -> None:
+        await self.reconciliation.upsert_item(
+            {
+                "id": day,
+                "received_date": day,
+                "outcomes": counts,
+                "human_verified": False,
+            }
+        )
 
     async def get(self, identity: UUID, day: str) -> DecisionRecord | None:
         result = await _read(self.decisions, str(identity), day)

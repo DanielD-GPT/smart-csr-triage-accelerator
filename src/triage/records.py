@@ -67,6 +67,8 @@ class DecisionRecord(Contract):
     servicenow_ticket: str | None = None
     revision: int = 0
     reconciliation: str | None = None
+    actual_ticket: str | None = None
+    actual_fields: dict[str, str] | None = None
 
     @property
     def received_date(self) -> str:

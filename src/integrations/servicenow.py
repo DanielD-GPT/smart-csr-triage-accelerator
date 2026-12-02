@@ -34,6 +34,10 @@ class Incident(BaseModel):
     job: str
     updated_at: datetime
     closed_at: datetime | None
+    created_at: datetime | None = None
+    category: str = ""
+    priority: str = ""
+    assignment_group: str = ""
 
 
 class IncidentFeed(Protocol):
@@ -149,6 +153,10 @@ class ServiceNowClient:
                 job=row.get(self.settings.servicenow_job_field, ""),
                 updated_at=_time(row["sys_updated_on"]),
                 closed_at=_time(row["closed_at"]) if row.get("closed_at") else None,
+                created_at=_time(row["sys_created_on"]) if row.get("sys_created_on") else None,
+                category=row.get("category", ""),
+                priority=row.get("priority", ""),
+                assignment_group=row.get("assignment_group", ""),
             )
         except (ValueError, KeyError):
             raise ServiceNowError("ServiceNow incident has invalid identifiers or times") from None
@@ -157,6 +165,7 @@ class ServiceNowClient:
         cursor = ""
         fields = (
             "sys_id,number,state,short_description,description,sys_updated_on,closed_at,"
+            "sys_created_on,category,priority,assignment_group,"
             f"{self.settings.servicenow_oem_field},{self.settings.servicenow_job_field}"
         )
         if start.utcoffset() is None or end.utcoffset() is None or start >= end:
