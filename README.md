@@ -52,6 +52,17 @@ The smoke test classifies a synthetic alert and proposes `create`, but confirms
 the effect plan contains no ServiceNow write or review email. It does not need
 an Azure login, even if a different mode is configured in your environment.
 
+To exercise the durable local queue and decision store (single worker):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\seed_sample.py
+.\.venv\Scripts\python.exe -m jobs.run_worker --once
+```
+
+Decisions are stored in the ignored `triage-local.sqlite3` database. Messages
+with invalid metadata go to the local dead-letter state; transient errors get
+up to five attempts. No output integrations are active in this checkpoint.
+
 `pytest` enforces at least 80% statement and branch coverage on `triage`.
 JSON Schema and Pydantic are kept in sync by `scripts/export_schemas.py`.
 Pydantic also validates invariants JSON Schema can't express, such as a matching

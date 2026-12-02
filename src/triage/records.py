@@ -1,0 +1,63 @@
+from datetime import datetime
+from typing import Self
+from uuid import UUID
+
+from pydantic import AwareDatetime
+
+from triage.models import Candidate, CanonicalItem, Contract, PolicyDecision, RunMode, TriageResult
+
+
+class Group(Contract):
+    fingerprint: str
+    leader: UUID
+    received_date: str
+    opened_at: AwareDatetime
+    expires_at: AwareDatetime
+    ttl: int
+
+    def contains(self, timestamp: datetime) -> bool:
+        return self.opened_at <= timestamp < self.expires_at
+
+
+class ModelAudit(Contract):
+    output: TriageResult | None = None
+    attempts: int = 0
+    escalated: bool = False
+    tokens_in: int = 0
+    tokens_out: int = 0
+    latency_ms: float = 0
+    failure: str | None = None
+
+
+class Review(Contract):
+    reviewer: str
+    reviewed_at: AwareDatetime
+    reason: str
+    approved: bool
+
+
+class DecisionRecord(Contract):
+    item: CanonicalItem
+    decision: PolicyDecision
+    run_mode: RunMode
+    rules_version: str
+    rule_matched: str | None
+    group_id: UUID | None = None
+    group_expires_at: AwareDatetime | None = None
+    is_group_member: bool = False
+    candidates: tuple[Candidate, ...] = ()
+    model: ModelAudit = ModelAudit()
+    latency_ms: float = 0
+    proposed_servicenow_payload: dict[str, str] | None = None
+    review: Review | None = None
+    mail_state: str = "pending"
+    write_state: str = "pending"
+    servicenow_ticket: str | None = None
+    revision: int = 0
+
+    @property
+    def received_date(self) -> str:
+        return self.item.received_utc.date().isoformat()
+
+    def revised(self, **changes: object) -> Self:
+        return self.model_copy(update={"revision": self.revision + 1, **changes})

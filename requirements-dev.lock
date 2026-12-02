@@ -48,10 +48,18 @@ azure-core==1.41.0 \
     --hash=sha256:f46ff5dfcd230f25cf1c19e8a34b8dc08a337b2503e268bb600a16c00db8ad5a
     # via
     #   azure-ai-projects
+    #   azure-cosmos
     #   azure-identity
     #   azure-keyvault-secrets
     #   azure-search-documents
+    #   azure-servicebus
     #   azure-storage-blob
+azure-cosmos==4.17.1 \
+    --hash=md5:20f1e21f6d96d1ba98685542e311ad77 \
+    --hash=md5:d03c6f2f174a3a75f805cae0253d4b24 \
+    --hash=sha256:a33b796d055d1923b6dc7b6195aa1cfb5ae786dbc38771bb4ad702b0e5ec18db \
+    --hash=sha256:d692928a54d88163e96d41d8f899229ca2f6a6bf21973ece2bfc1f72d4b4edd8
+    # via smart-csr-triage-accelerator (pyproject.toml)
 azure-identity==1.27.0 \
     --hash=md5:0a138ae049cc584aa3f7813086dbf81b \
     --hash=md5:2bcc652d11db0e1aa88a6c976140e409 \
@@ -71,6 +79,12 @@ azure-search-documents==12.1.0 \
     --hash=md5:eebb4ffc0a6fdee851458404357df067 \
     --hash=sha256:28b6e56f70822771bc782c4b85ffa9799b1c6e25285a3b965cbd652b29134cfb \
     --hash=sha256:ba4694c321cd9318ed02dea9078d4fa2f582ae93a33e800c7d7b8f99cb95ac6e
+    # via smart-csr-triage-accelerator (pyproject.toml)
+azure-servicebus==7.15.0 \
+    --hash=md5:1788a4ace7d8a82c09952f4c7ea80a7f \
+    --hash=md5:472a991673f5a461e369e72cfa4ac42f \
+    --hash=sha256:62c73f3d9efbaf0089a375adc5ef992ffe6d7d0b1218b8462265aa30ad352c3e \
+    --hash=sha256:7d60ad0956d7d9a7b75a0dad0b9eea0d182564e48911c11af9cd47f65a1d6584
     # via smart-csr-triage-accelerator (pyproject.toml)
 azure-storage-blob==12.31.1 \
     --hash=md5:52c1bdeb626e8a5e3706972ecffa5aa9 \
@@ -998,6 +1012,7 @@ isodate==0.7.2 \
     #   azure-ai-projects
     #   azure-keyvault-secrets
     #   azure-search-documents
+    #   azure-servicebus
     #   azure-storage-blob
 isoduration==20.11.0 \
     --hash=md5:865d2cb9d07342ea66c75cbf8a425cba \
@@ -2516,9 +2531,11 @@ typing-extensions==4.16.0 \
     #   anyio
     #   azure-ai-projects
     #   azure-core
+    #   azure-cosmos
     #   azure-identity
     #   azure-keyvault-secrets
     #   azure-search-documents
+    #   azure-servicebus
     #   azure-storage-blob
     #   fastapi
     #   httpx2

@@ -67,8 +67,17 @@ class Settings(BaseSettings, Thresholds):
     servicenow_page_size: Annotated[int, Field(ge=1, le=500)] = 100
     servicenow_max_pages: Annotated[int, Field(ge=2, le=1000)] = 200
     servicenow_sync_hours: Annotated[int, Field(ge=1, le=336)] = 168
+    backend: Literal["local", "azure"] = "local"
+    local_db: Path = Path("triage-local.sqlite3")
+    model_fixture_path: Path = Path("data/sample/model_responses.json")
+    servicebus_namespace: str | None = None
+    servicebus_queue: str = "triage-items"
+    cosmos_endpoint: HttpUrl | None = None
+    cosmos_database: str = "smart-csr"
 
-    @field_validator("foundry_project_endpoint", "key_vault_url", "search_endpoint")
+    @field_validator(
+        "foundry_project_endpoint", "key_vault_url", "search_endpoint", "cosmos_endpoint"
+    )
     @classmethod
     def https_without_credentials(cls, url: HttpUrl | None) -> HttpUrl | None:
         if url is not None and (
