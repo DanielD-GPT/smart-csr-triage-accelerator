@@ -52,6 +52,7 @@ class DecisionRecord(Contract):
     review: Review | None = None
     mail_state: str = "pending"
     write_state: str = "pending"
+    flush_state: str = "pending"
     servicenow_ticket: str | None = None
     revision: int = 0
 

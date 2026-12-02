@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -45,11 +46,36 @@ def create_app(rows: list[dict[str, str]] | None = None) -> FastAPI:
                 selected = [row for row in selected if row["sys_updated_on"] <= clause[16:]]
             elif clause.startswith("sys_id>"):
                 selected = [row for row in selected if row["sys_id"] > clause[7:]]
+            elif "=" in clause:
+                field, _, value = clause.partition("=")
+                selected = [row for row in selected if row.get(field) == value]
             elif clause != "ORDERBYsys_id":
                 raise HTTPException(400, "Unsupported mock query")
         selected = sorted(selected, key=lambda row: row["sys_id"])[:sysparm_limit]
         fields = sysparm_fields.split(",")
         return {"result": [{key: row.get(key, "") for key in fields} for row in selected]}
+
+    @app.post("/api/now/table/incident", status_code=201)
+    async def create(payload: dict[str, str]) -> dict[str, dict[str, str]]:
+        record = payload | {
+            "number": f"INC{10000 + len(records)}",
+            "sys_id": uuid4().hex,
+            "state": "1",
+            "sys_updated_on": datetime.now(UTC).strftime(SN_DATE),
+            "closed_at": "",
+        }
+        records.append(record)
+        return {"result": record}
+
+    @app.patch("/api/now/table/incident/{sys_id}")
+    async def note(sys_id: str, payload: dict[str, str]) -> dict[str, dict[str, str]]:
+        for record in records:
+            if record["sys_id"] == sys_id:
+                if record["state"] not in {"1", "2", "3"}:
+                    raise HTTPException(409, "Incident is closed")
+                record["work_notes"] = record.get("work_notes", "") + "\n" + payload["work_notes"]
+                return {"result": record}
+        raise HTTPException(404, "Incident not found")
 
     return app
 

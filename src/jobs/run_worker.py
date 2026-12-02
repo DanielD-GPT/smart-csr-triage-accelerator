@@ -4,7 +4,7 @@ import logging
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 
-from integrations.runtime import open_inbox, open_state
+from integrations.runtime import open_inbox, open_outputs, open_state
 from integrations.search_indexer import MemoryIncidentIndex, open_search_index
 from integrations.servicenow import open_servicenow
 from jobs.servicenow_sync import sync
@@ -36,7 +36,10 @@ async def run(settings: Settings, *, once: bool) -> None:
                         source, index, end=datetime.now(UTC), hours=settings.servicenow_sync_hours
                     )
             search = index
-        worker = Worker(settings, state, search, classifier, RuleEngine.load(settings.rules_path))
+        outputs = await stack.enter_async_context(open_outputs(settings, state))
+        worker = Worker(
+            settings, state, search, classifier, RuleEngine.load(settings.rules_path), outputs
+        )
         await drive(worker, inbox, once=once)
 
 

@@ -74,9 +74,17 @@ class Settings(BaseSettings, Thresholds):
     servicebus_queue: str = "triage-items"
     cosmos_endpoint: HttpUrl | None = None
     cosmos_database: str = "smart-csr"
+    servicenow_mapping_path: Path = Path("config/servicenow_mapping.yaml")
+    review_inbox_address: str | None = None
+    review_sender_address: str | None = None
+    reviewer_url: HttpUrl | None = None
 
     @field_validator(
-        "foundry_project_endpoint", "key_vault_url", "search_endpoint", "cosmos_endpoint"
+        "foundry_project_endpoint",
+        "key_vault_url",
+        "search_endpoint",
+        "cosmos_endpoint",
+        "reviewer_url",
     )
     @classmethod
     def https_without_credentials(cls, url: HttpUrl | None) -> HttpUrl | None:

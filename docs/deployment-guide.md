@@ -41,3 +41,25 @@ Remove-Item Env:\RUN_LIVE_TESTS
 
 `--no-cov` applies to this isolated opt-in subset only. The full offline suite
 enforces the coverage gate. Do not use the test to authorize switching modes.
+
+## Write and email integrations
+
+Set the ServiceNow mapping and validate it with `python scripts/validate_mapping.py`.
+Add `--live` only from an approved runner with access to the customer's
+`sys_choice` table. Confirm assignment group IDs, dependent choice values,
+the urgency/impact matrix and the expected incident ACLs with the instance
+owner. Use a unique ServiceNow correlation field and configure an instance-side
+rule to reject journal inserts on closed tickets; the worker's precheck cannot
+close the race between the read and PATCH.
+
+For review email, grant the application Microsoft Graph `Mail.Send` scoped to
+one dedicated sender mailbox via Exchange Online RBAC for Applications (or the
+organization's approved legacy application access policy). Independently
+confirm it cannot send mail from any other mailbox. Set the shared review
+inbox and the Entra-protected app origin. Emails link to the evidence instead
+of transmitting intake text.
+
+Never automatically retry a claimed or uncertain write/mail. Inspect the
+record, the ServiceNow correlation field or journal, and mailbox sent items
+before an operator resolves the state. Run `python -m jobs.flush_groups`
+periodically to flush mature groups after a late-arrival grace period.
