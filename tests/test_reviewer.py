@@ -32,7 +32,7 @@ def test_reviewer_escapes_payload_protects_posts_and_audits_correction(
                 rules_version="test",
             )
         )
-        path = f"/items/{record.received_date}/{item.item_id}"
+        path = f"/review/items/{item.item_id}"
         app = create_app(Settings(_env_file=None), state)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
@@ -41,8 +41,8 @@ def test_reviewer_escapes_payload_protects_posts_and_audits_correction(
             detail = await client.get(path)
             assert "&lt;script&gt;" in detail.text and "<script>" not in detail.text
             assert detail.headers["Cache-Control"] == "no-store"
-            csv = await client.get("/export.csv?view=shadow")
-            assert "'=example" in csv.text
+            csv = await client.get("/console/items?mode=shadow&export=csv")
+            assert "[hidden]" in csv.text and "=example" not in csv.text
             values = {
                 "verdict": "correct",
                 "action": "suppress",
@@ -84,6 +84,6 @@ def test_azure_reviewer_requires_authenticated_group_claim(tmp_path: Path) -> No
                     json.dumps({"auth_typ": "aad", "claims": claims}).encode()
                 )
                 page = await client.get("/", headers={"x-ms-client-principal": principal.decode()})
-                assert page.status_code == (200 if membership else 403)
+                assert page.status_code == (303 if membership else 403)
 
     asyncio.run(run())

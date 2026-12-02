@@ -43,6 +43,9 @@ class ModelReply:
     output: str
     tokens_in: int = 0
     tokens_out: int = 0
+    deployment: str | None = None
+    agent_version: str | None = None
+    prompt_version: str | None = None
 
 
 class Classifier(Protocol):
@@ -58,6 +61,9 @@ class ModelOutcome:
     tokens_out: int
     latency_ms: float
     failure: str | None = None
+    deployment: str | None = None
+    agent_version: str | None = None
+    prompt_version: str | None = None
 
 
 class FixtureClassifier:
@@ -129,6 +135,7 @@ async def classify_item(
     ticket_numbers = {candidate.ticket for candidate in candidates[:3]}
     attempts = tokens_in = tokens_out = 0
     escalated = False
+    last_reply: ModelReply | None = None
 
     def outcome(result: TriageResult | None, failure: str | None = None) -> ModelOutcome:
         if failure is not None:
@@ -144,13 +151,17 @@ async def classify_item(
             tokens_out,
             (perf_counter() - started) * 1_000,
             failure,
+            last_reply.deployment if last_reply else None,
+            last_reply.agent_version if last_reply else None,
+            last_reply.prompt_version if last_reply else None,
         )
 
     async def call(stage: ModelStage) -> TriageResult | None:
-        nonlocal attempts, tokens_in, tokens_out
+        nonlocal attempts, tokens_in, tokens_out, last_reply
         for _ in range(2):
             attempts += 1
             reply = await classifier.classify(request, stage)
+            last_reply = reply
             tokens_in += reply.tokens_in
             tokens_out += reply.tokens_out
             try:

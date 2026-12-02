@@ -76,6 +76,10 @@ class RuleEvaluation:
 
 
 class RuleEngine:
+    @property
+    def version(self) -> str:
+        return self._version
+
     def __init__(self, config: RuleConfig) -> None:
         self._version = config.version
         precedence = {RuleAction.FORCE_P1: 0, RuleAction.FORCE_REVIEW: 1, RuleAction.SUPPRESS: 2}

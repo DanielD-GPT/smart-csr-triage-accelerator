@@ -40,13 +40,13 @@ class EffectRouter:
 
     async def execute(self, record: DecisionRecord) -> DecisionRecord:
         # A recorded rejection is not approval; it blocks further effects.
-        if record.review is not None and not record.review.approved:
+        if record.review is not None and not record.review.permits_write:
             return record
         plan = route(
             record.decision,
             record.run_mode,
             self.mode,
-            approved=record.review is not None and record.review.approved,
+            approved=record.review is not None and record.review.permits_write,
         )
         if plan.send_review_email and record.mail_state == "pending":
             if self.mailer is None:
@@ -88,7 +88,7 @@ class EffectRouter:
             or leader.run_mode is RunMode.SHADOW
             or (
                 RunMode.ASSISTED in (self.mode, leader.run_mode)
-                and (leader.review is None or not leader.review.approved)
+                and (leader.review is None or not leader.review.permits_write)
             )
             or leader.group_expires_at is None
             or leader.group_expires_at > now

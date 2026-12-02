@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, Field
 
 from triage.models import (
     Action,
@@ -35,6 +35,9 @@ class ModelAudit(Contract):
     tokens_out: int = 0
     latency_ms: float = 0
     failure: str | None = None
+    deployment: str | None = None
+    agent_version: str | None = None
+    prompt_version: str | None = None
 
 
 class Review(Contract):
@@ -45,6 +48,13 @@ class Review(Contract):
     verdict: Literal["agree", "correct", "reject"] = "agree"
     prior_action: Action | None = None
     prior_model: dict[str, object] | None = None
+    prior_payload: dict[str, str] | None = None
+    prior_ticket: str | None = None
+    write_authorized: bool | None = None
+
+    @property
+    def permits_write(self) -> bool:
+        return self.approved and self.write_authorized is not False
 
 
 class DecisionRecord(Contract):
@@ -53,12 +63,14 @@ class DecisionRecord(Contract):
     run_mode: RunMode
     rules_version: str
     rule_matched: str | None
+    rules_matched: tuple[str, ...] = ()
     group_id: UUID | None = None
     group_expires_at: AwareDatetime | None = None
     is_group_member: bool = False
     candidates: tuple[Candidate, ...] = ()
     model: ModelAudit = ModelAudit()
     latency_ms: float = 0
+    stage_latency_ms: dict[str, float] = Field(default_factory=dict)
     proposed_servicenow_payload: dict[str, str] | None = None
     review: Review | None = None
     mail_state: str = "pending"

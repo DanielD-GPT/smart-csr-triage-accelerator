@@ -30,17 +30,31 @@ def main() -> None:
         identity = accepted.json()["item_id"]
         end = monotonic() + 30
         while monotonic() < end:
-            response = http.get(f"{args.review}/items/{now.date()}/{identity}")
+            response = http.get(f"{args.review}/review/items/{identity}")
             if response.status_code == 404:
                 sleep(0.5)
                 continue
             response.raise_for_status()
             body = response.text
             if not all(
-                token in body for token in ("deterministic_p1", "shadow", "Synthetic input only")
+                token in body
+                for token in (
+                    "Would have: created incident",
+                    "deterministic_p1",
+                    "Synthetic input only",
+                )
             ):
                 raise SystemExit("Incorrect durable shadow decision")
-            print("Local intake, raw archive, queue, worker and reviewer smoke passed")
+            console = http.get(f"{args.review}/console/items/{identity}")
+            console.raise_for_status()
+            if (
+                "Would have: created incident" not in console.text
+                or "Synthetic input only" in console.text
+            ):
+                raise SystemExit("Incorrect console shadow decision or redaction")
+            for path in ("/console", "/console/items", "/console/reconciliation", "/review"):
+                http.get(f"{args.review}{path}").raise_for_status()
+            print("Local intake, worker, Reviewer App and Operations Console smoke passed")
             return
         raise SystemExit("Worker did not persist the synthetic decision before the deadline")
 

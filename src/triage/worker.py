@@ -105,6 +105,8 @@ class Worker:
             return await self.outputs.execute(prior) if self.outputs else prior
 
         evaluation = self.rules.evaluate(item)
+        evaluated_at = perf_counter()
+        stage_latency_ms = {"rules_and_lookup": (evaluated_at - started) * 1000}
         hit = evaluation.matched
         group: Group | None = None
         follower = False
@@ -139,8 +141,11 @@ class Worker:
         elif hit or has_critical_signal(item, evaluation) or item.source is Source.SERVICENOW:
             decision = decide(item, evaluation, None, (), self.settings)
         else:
+            search_started = perf_counter()
             candidates = await retrieve(self.search, item, self.settings.duplicate_window_hours)
+            stage_latency_ms["search"] = (perf_counter() - search_started) * 1000
             outcome = await classify_item(item, candidates, self.classifier, self.settings)
+            stage_latency_ms["model"] = outcome.latency_ms
             model = ModelAudit(
                 output=outcome.result,
                 attempts=outcome.attempts,
@@ -149,6 +154,9 @@ class Worker:
                 tokens_out=outcome.tokens_out,
                 latency_ms=outcome.latency_ms,
                 failure=outcome.failure,
+                deployment=outcome.deployment,
+                agent_version=outcome.agent_version,
+                prompt_version=outcome.prompt_version,
             )
             decision = decide(item, evaluation, outcome.result, candidates, self.settings)
             if decision.policy_action is Action.WORK_NOTE and not any(
@@ -163,12 +171,14 @@ class Worker:
                 run_mode=self.settings.run_mode,
                 rules_version=evaluation.version,
                 rule_matched=hit.id if hit else None,
+                rules_matched=tuple(match.id for match in evaluation.matches),
                 group_id=group.leader if group else None,
                 group_expires_at=group.expires_at if group else None,
                 is_group_member=follower,
                 model=model,
                 candidates=candidates,
                 latency_ms=(perf_counter() - started) * 1000,
+                stage_latency_ms=stage_latency_ms,
                 proposed_servicenow_payload=_payload(item, decision, model.output),
             )
         )

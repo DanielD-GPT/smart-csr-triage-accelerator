@@ -85,7 +85,14 @@ class FoundryClassifier:
             tokens_out = usage.output_tokens if usage else 0
             span.set_attribute("gen_ai.usage.input_tokens", tokens_in)
             span.set_attribute("gen_ai.usage.output_tokens", tokens_out)
-            return ModelReply(response.output_text, tokens_in, tokens_out)
+            return ModelReply(
+                response.output_text,
+                tokens_in,
+                tokens_out,
+                pin.deployment,
+                pin.version,
+                pin.prompt_revision,
+            )
 
 
 @asynccontextmanager

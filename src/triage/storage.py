@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from typing import Protocol
 from uuid import UUID
 
+from triage.catalog import Collection, DecisionPage, Filters
 from triage.records import DecisionRecord, Group
 
 
@@ -10,6 +11,26 @@ class StateConflict(RuntimeError):
 
 
 class StateStore(Protocol):
+    async def find(self, identity: UUID) -> DecisionRecord | None: ...
+
+    async def page(
+        self, filters: Filters, limit: int, token: str | None = None
+    ) -> DecisionPage: ...
+
+    async def save_doc(
+        self, collection: Collection, body: dict[str, object], *, once: bool = False
+    ) -> None: ...
+
+    async def load_doc(
+        self, collection: Collection, identity: str, day: str
+    ) -> dict[str, object] | None: ...
+
+    def docs(
+        self, collection: Collection, start: str = "", limit: int = 100
+    ) -> AsyncIterator[dict[str, object]]: ...
+
+    async def burst(self, identity: UUID) -> tuple[int, str | None, str | None]: ...
+
     async def save_reconciliation(self, day: str, counts: dict[str, int]) -> None: ...
 
     async def get(self, identity: UUID, day: str) -> DecisionRecord | None: ...

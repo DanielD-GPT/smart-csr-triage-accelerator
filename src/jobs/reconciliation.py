@@ -9,6 +9,7 @@ from pathlib import Path
 from integrations.runtime import open_state
 from integrations.servicenow import Incident, open_servicenow
 from integrations.servicenow_write import Mapping
+from jobs.console_metrics import aggregate_day
 from triage.models import Action, RunMode
 from triage.normalize import clean_key, normalize_signature, word_tokens
 from triage.records import DecisionRecord
@@ -107,6 +108,7 @@ async def reconcile(
         counts[result.reconciliation or "unverified"] += 1
     summary = dict(counts)
     await store.save_reconciliation(day.isoformat(), summary)
+    await aggregate_day(store, day)
     return summary
 
 

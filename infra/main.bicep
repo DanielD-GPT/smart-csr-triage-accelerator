@@ -28,6 +28,21 @@ param appImage string = ''
 @description('TODO(customer): Entra reviewer app registration, security group, and Easy Auth configuration.')
 param reviewerClientId string = ''
 param reviewerGroupId string = ''
+@description('TODO(customer): Object ID of the read-only Operations Console Entra group.')
+param consoleViewerGroupId string = ''
+@description('TODO(customer): Object ID of the Operations Console administrator Entra group.')
+param consoleAdminGroupId string = ''
+@minValue(1)
+@maxValue(3650)
+param decisionRetentionDays int = 90
+@minValue(1)
+@maxValue(3650)
+param consoleAuditRetentionDays int = 90
+@minValue(1)
+@maxValue(3650)
+param consoleMetricsRetentionDays int = 180
+param consoleInputCostPer1k string = '0'
+param consoleOutputCostPer1k string = '0'
 param reviewerTenantId string = subscription().tenantId
 @description('TODO(customer): Single-tenant intake API app registration and Logic Apps caller principal.')
 param intakeApiClientId string = ''
@@ -242,10 +257,12 @@ resource db 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05-15' = {
 }
 
 var containers = [
-  { name: 'decisions', path: '/received_date', ttl: 7776000 }
+  { name: 'decisions', path: '/received_date', ttl: decisionRetentionDays * 86400 }
   { name: 'groups', path: '/fingerprint', ttl: -1 }
-  { name: 'review_feedback', path: '/received_date', ttl: 7776000 }
-  { name: 'reconciliation', path: '/received_date', ttl: 7776000 }
+  { name: 'review_feedback', path: '/received_date', ttl: decisionRetentionDays * 86400 }
+  { name: 'reconciliation', path: '/received_date', ttl: decisionRetentionDays * 86400 }
+  { name: 'audit', path: '/received_date', ttl: consoleAuditRetentionDays * 86400 }
+  { name: 'metrics', path: '/received_date', ttl: consoleMetricsRetentionDays * 86400 }
 ]
 
 resource collections 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = [for item in containers: {
@@ -259,6 +276,10 @@ resource collections 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/contain
       indexingPolicy: {
         includedPaths: [{ path: '/*' }]
         excludedPaths: [{ path: '/payload/?' }]
+        compositeIndexes: item.name == 'decisions' ? [[
+          { path: '/received_at', order: 'ascending' }
+          { path: '/id', order: 'ascending' }
+        ]] : []
       }
     }
   }
@@ -357,6 +378,7 @@ module access 'roles.bicep' = {
     aiName: ai.name
     projectName: project.name
   }
+  dependsOn: [raw]
 }
 
 module network 'network.bicep' = if (privateNetworking) {
@@ -401,6 +423,10 @@ module apps 'apps.bicep' = {
     vaultUrl: vault.properties.vaultUri
     reviewerClientId: reviewerClientId
     reviewerGroupId: reviewerGroupId
+    consoleViewerGroupId: consoleViewerGroupId
+    consoleAdminGroupId: consoleAdminGroupId
+    consoleInputCostPer1k: consoleInputCostPer1k
+    consoleOutputCostPer1k: consoleOutputCostPer1k
     reviewerTenantId: reviewerTenantId
     reviewerSecretUri: reviewerSecretUri
     intakeApiClientId: intakeApiClientId

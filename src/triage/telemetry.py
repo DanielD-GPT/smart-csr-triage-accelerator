@@ -36,6 +36,9 @@ class EventFormatter(logging.Formatter):
                         "effect",
                         "failure",
                         "attempts",
+                        "actor",
+                        "audit_event",
+                        "target",
                     )
                     if hasattr(record, name)
                 },

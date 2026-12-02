@@ -1,12 +1,10 @@
-import csv
-import io
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from html import escape
 from typing import Annotated, Literal
 from urllib.parse import parse_qs
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -14,7 +12,29 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from integrations.runtime import open_outputs, open_state
-from reviewer_app.auth import reviewer_identity
+from reviewer_app.auth import actor_for
+from reviewer_app.operations import (
+    audit,
+    console_router,
+    current_actor,
+    export_records,
+    next_page,
+    projection,
+    query_filters,
+    record_for,
+    result_page,
+    row_values,
+)
+from reviewer_app.presentation import (
+    CSS,
+    action_text,
+    export_response,
+    json_section,
+    page,
+    proposal,
+    scrub,
+    table,
+)
 from triage.models import Action, PolicyDecision, RunMode, Source, TicketState, TriageResult
 from triage.records import DecisionRecord, Review
 from triage.router import EffectRouter
@@ -22,8 +42,6 @@ from triage.settings import Settings
 from triage.storage import StateConflict, StateStore
 from triage.telemetry import start
 
-type View = Literal["pending", "shadow", "mismatches", "p1", "suppressed"]
-_VIEWS = ("pending", "shadow", "mismatches", "p1", "suppressed")
 _PROPOSAL_FIELDS = (
     "short_description",
     "description",
@@ -54,46 +72,7 @@ class ReviewInput(BaseModel):
     impact: Literal["", "1", "2", "3"] = ""
     number: Annotated[str, Field(max_length=40)] = ""
     work_notes: Annotated[str, Field(max_length=2000)] = ""
-
-
-def _filter(record: DecisionRecord, view: View) -> bool:
-    match view:
-        case "pending":
-            return (
-                record.review is None
-                and (
-                    record.decision.requires_review
-                    or (
-                        record.run_mode is RunMode.ASSISTED
-                        and record.decision.policy_action in (Action.CREATE, Action.WORK_NOTE)
-                    )
-                )
-                and not record.is_group_member
-            )
-        case "shadow":
-            return record.run_mode is RunMode.SHADOW
-        case "p1":
-            return record.decision.forced_priority == 1
-        case "suppressed":
-            return record.decision.policy_action is Action.SUPPRESS and not record.is_group_member
-        case "mismatches":
-            return record.reconciliation not in (None, "matched")
-
-
-def _page(title: str, content: str) -> HTMLResponse:
-    navigation = " | ".join(f'<a href="/?view={key}">{key.title()}</a>' for key in _VIEWS)
-    return HTMLResponse(
-        f"<!doctype html><html lang='en'><meta charset='utf-8'>"
-        f"<title>{title}</title><nav>{navigation}</nav><main><h1>{title}</h1>{content}</main>"
-    )
-
-
-def _safe_csv(value: str) -> str:
-    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
-
-
-def _path(record: DecisionRecord) -> str:
-    return f"/items/{record.received_date}/{record.item.item_id}"
+    authorize_write: bool = False
 
 
 def apply_review(record: DecisionRecord, data: ReviewInput, reviewer: str) -> DecisionRecord:
@@ -146,6 +125,9 @@ def apply_review(record: DecisionRecord, data: ReviewInput, reviewer: str) -> De
             verdict=data.verdict,
             prior_action=record.decision.policy_action,
             prior_model=labels,
+            prior_payload=record.proposed_servicenow_payload,
+            prior_ticket=record.decision.related_ticket,
+            write_authorized=data.authorize_write,
         ),
     )
 
@@ -181,6 +163,27 @@ async def _form(request: Request, settings: Settings) -> ReviewInput:
         raise HTTPException(422, "Review form validation failed") from None
 
 
+async def feedback_for(store: StateStore, record: DecisionRecord) -> None:
+    if not record.review or record.review.verdict != "correct":
+        return
+    for candidate_type in ("example", "rule"):
+        identity = str(uuid5(record.item.item_id, f"review-{candidate_type}"))
+        await store.save_doc(
+            "review_feedback",
+            {
+                "id": identity,
+                "received_date": record.review.reviewed_at.date().isoformat(),
+                "kind": "candidate",
+                "candidate_type": candidate_type,
+                "item_id": str(record.item.item_id),
+                "action": record.decision.policy_action,
+                "previous_action": record.review.prior_action,
+                "reviewer": record.review.reviewer,
+                "reason": record.review.reason,
+            },
+        )
+
+
 def create_app(
     settings: Settings | None = None,
     state: StateStore | None = None,
@@ -196,13 +199,27 @@ def create_app(
         start("reviewer", configuration)
         if configuration.backend == "azure" and not (
             configuration.reviewer_group_id
+            and configuration.console_admin_group_id
+            and configuration.console_viewer_group_id
             and configuration.reviewer_tenant_id
             and configuration.reviewer_url
         ):
-            raise ValueError("Azure reviewer requires group, tenant, and reviewer URL")
-        async with open_state(configuration) as store:
-            async with open_outputs(configuration, store) as router:
-                active_store, active_effects = store, router
+            raise ValueError("Azure console requires all three groups, tenant, and reviewer URL")
+        if (
+            configuration.backend == "azure"
+            and len(
+                {
+                    configuration.reviewer_group_id,
+                    configuration.console_admin_group_id,
+                    configuration.console_viewer_group_id,
+                }
+            )
+            != 3
+        ):
+            raise ValueError("Console and reviewer groups must be distinct")
+        async with open_state(configuration) as opened:
+            async with open_outputs(configuration, opened) as router:
+                active_store, active_effects = opened, router
                 yield
 
     app = FastAPI(
@@ -214,84 +231,150 @@ def create_app(
             raise HTTPException(503, "Reviewer is starting")
         return active_store
 
-    async def get_record(day: date, identity: UUID) -> DecisionRecord:
-        record = await store().get(identity, day.isoformat())
-        if record is None:
-            raise HTTPException(404, "Decision not found")
-        return record
-
-    async def queue(view: View) -> list[DecisionRecord]:
-        return [r async for r in store().records(limit=1000) if _filter(r, view)][:100]
+    app.include_router(console_router(configuration, store))
 
     @app.middleware("http")
     async def headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        path = request.scope["path"]
+        prefix = path.partition("/")[2].split("/", 1)[0]
+        if prefix in ("review", "console", "items", "export.csv") or path == "/":
+            try:
+                actor = actor_for(request, configuration)
+            except HTTPException as error:
+                return Response(
+                    str(error.detail),
+                    status_code=error.status_code,
+                    headers={"Cache-Control": "no-store"},
+                )
+            if prefix in ("review", "items", "export.csv") and not actor.can_review:
+                return Response(
+                    "Reviewer access required",
+                    status_code=403,
+                    headers={"Cache-Control": "no-store"},
+                )
+            request.state.actor = actor
         response = await call_next(request)
+        if prefix == "console" and request.method == "GET" and response.status_code < 400:
+            route = getattr(request.scope.get("route"), "path", "/console")
+            identity = request.path_params.get("identity")
+            target = str(UUID(identity)) if identity else route
+            await audit(store(), current_actor(request), f"view:{route}", target)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; form-action 'self'; frame-ancestors 'none'"
+            "default-src 'none'; style-src 'self'; form-action 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/", response_class=HTMLResponse)
-    async def index(request: Request, view: View = "pending") -> HTMLResponse:
-        reviewer_identity(request, configuration)
-        records = await queue(view)
-        rows = "".join(
-            f'<li><a href="{_path(r)}">{escape(r.item.subject or "(untitled)")}</a>'
-            f" &mdash; {r.decision.policy_action}</li>"
-            for r in records
-        )
-        return _page(
-            view.title(),
-            f'<a href="/export.csv?view={view}">Export CSV</a><ul>{rows}</ul>'
-            "<p>Showing up to 100 matches from the latest 1,000 decisions.</p>",
+    @app.get("/assets/console.css")
+    async def styles() -> Response:
+        return Response(CSS, media_type="text/css")
+
+    @app.get("/")
+    async def index(request: Request) -> RedirectResponse:
+        return RedirectResponse(
+            "/review" if current_actor(request).can_review else "/console", status_code=303
         )
 
     @app.get("/export.csv")
-    async def export(request: Request, view: View = "pending") -> Response:
-        reviewer_identity(request, configuration)
-        result = io.StringIO()
-        writer = csv.writer(result)
-        writer.writerow(["item_id", "received_date", "source", "action", "run_mode", "subject"])
-        for r in await queue(view):
-            writer.writerow(
+    async def legacy_export() -> RedirectResponse:
+        return RedirectResponse("/console/items?export=csv", status_code=303)
+
+    @app.get("/items/{day}/{identity}")
+    async def legacy_detail(day: date, identity: UUID) -> RedirectResponse:
+        return RedirectResponse(f"/review/items/{identity}", status_code=303)
+
+    @app.get("/review")
+    @app.get("/review/recent")
+    async def review_list(
+        request: Request, export: Literal["csv", "xlsx"] | None = None
+    ) -> Response:
+        actor = current_actor(request)
+        recent = request.url.path.endswith("/recent")
+        params = (
+            query_filters(request, reviewer=actor.identity, review="completed", sort="reviewed")
+            if recent
+            else query_filters(request, review="pending", sort="queue", direction="desc")
+        )
+        if export:
+            records = await export_records(store(), params)
+            result = None
+        else:
+            result = await result_page(store(), params, request)
+            records = result.items
+        head = ["Item", "Received", "Source", "Priority", "Action", "Outcome"]
+        rows = []
+        for r in records:
+            values = row_values(r, actor, configuration.run_mode)
+            rows.append(
                 [
-                    r.item.item_id,
-                    r.received_date,
-                    r.item.source,
-                    r.decision.policy_action,
-                    r.run_mode,
-                    _safe_csv(r.item.subject),
+                    values[0],
+                    values[1],
+                    values[2],
+                    values[5],
+                    values[3],
+                    f"{r.review.verdict} / {r.write_state}" if r.review else "Pending",
                 ]
             )
-        return Response(
-            result.getvalue(),
-            media_type="text/csv",
-            headers={"Content-Disposition": 'attachment; filename="triage.csv"'},
+        if export:
+            return export_response([head, *rows], export)
+        html_rows = [
+            [
+                f'<a href="/review/items/{r.item.item_id}">'
+                f"{escape(scrub(r.item.subject, r.item.sender) or row[0])}</a>",
+                *(escape(value) for value in row[1:]),
+            ]
+            for row, r in zip(rows, records, strict=True)
+        ]
+        query = {key: value for key, value in request.query_params.items() if key != "export"}
+        from urllib.parse import urlencode
+
+        links = " | ".join(
+            f'<a href="?{escape(urlencode(query | {"export": fmt}))}">{name}</a>'
+            for fmt, name in (("csv", "CSV"), ("xlsx", "Excel"))
+        )
+        content = f"<p>{links}</p>" + table(head, html_rows)
+        if result is not None:
+            content += next_page(request.url.path, params, result)
+        return page(
+            "My Recent Reviews" if recent else "Review Queue",
+            content,
+            actor,
+            configuration.run_mode,
+            review=True,
         )
 
-    @app.get("/items/{day}/{identity}", response_class=HTMLResponse)
-    async def detail(request: Request, day: date, identity: UUID) -> HTMLResponse:
-        reviewer_identity(request, configuration)
-        record = await get_record(day, identity)
+    @app.get("/review/items/{identity}")
+    async def detail(request: Request, identity: UUID) -> HTMLResponse:
+        actor = current_actor(request)
+        record = await record_for(store(), identity)
         members = (
             [r async for r in store().records(group_id=record.group_id, limit=25)]
             if record.group_id
             else []
         )
         evidence = "".join(
-            f"<li>{r.item.received_utc.isoformat()} {escape(r.item.subject)}</li>" for r in members
+            f"<li>{r.item.received_utc.isoformat()} "
+            f"{escape(scrub(r.item.subject, r.item.sender))}</li>"
+            for r in members
         )
-        fields = record.proposed_servicenow_payload or {}
+        fields = proposal(record, actor, review=True)
         inputs = "".join(
             f'<label>{name}<textarea name="{name}">'
             f"{escape(fields.get(name, ''))}</textarea></label><br>"
             for name in _PROPOSAL_FIELDS
+        )
+        authorize = (
+            '<label><input type="checkbox" name="authorize_write" value="true">'
+            "Authorize ServiceNow write</label>"
+            if RunMode.SHADOW not in (record.run_mode, configuration.run_mode)
+            else ""
         )
         form = (
             ""
@@ -305,27 +388,59 @@ def create_app(
                 '<label>Corrected action <select name="action"><option value="">--</option>'
                 "<option>create</option><option>work_note</option><option>suppress</option></select></label>"
                 f'{inputs}<label>Reason <textarea name="reason" required></textarea></label>'
+                f"{authorize}"
                 '<button type="submit">Save review</button></form>'
             )
         )
-        return _page(
-            "Decision",
+        data = projection(record, actor)
+        data["subject"] = (
+            scrub(record.item.subject, record.item.sender)
+            if not actor.admin
+            else record.item.subject
+        )
+        data["body"] = (
+            scrub(record.item.body_text, record.item.sender)
+            if not actor.admin
+            else record.item.body_text
+        )
+        if record.model.output and not actor.admin:
+            data["review_rationale"] = scrub(record.model.output.rationale, record.item.sender)
+        if record.review and (actor.admin or record.review.reviewer == actor.identity):
+            data["my_review_reason"] = record.review.reason
+        data["proposed_servicenow_payload"] = fields
+        return page(
+            "Item Review",
+            f'<p class="banner">{escape(action_text(record, configuration.run_mode))}</p>'
             f"<h2>Group evidence</h2><ul>{evidence}</ul>"
-            f"<pre>{escape(record.model_dump_json(indent=2))}</pre>{form}",
+            + json_section("Decision and model evidence", data)
+            + form,
+            actor,
+            configuration.run_mode,
+            review=True,
         )
 
-    @app.post("/items/{day}/{identity}")
-    async def submit(request: Request, day: date, identity: UUID) -> RedirectResponse:
-        reviewer = reviewer_identity(request, configuration)
+    @app.post("/review/items/{identity}")
+    async def submit(request: Request, identity: UUID) -> RedirectResponse:
+        actor = current_actor(request)
         data = await _form(request, configuration)
-        record = apply_review(await get_record(day, identity), data, reviewer)
+        existing = await record_for(store(), identity)
+        if data.authorize_write and RunMode.SHADOW in (existing.run_mode, configuration.run_mode):
+            raise HTTPException(403, "Shadow decisions cannot authorize writes")
+        record = apply_review(existing, data, actor.identity)
         try:
             saved = await store().update(record)
-            if active_effects is not None:
+            await feedback_for(store(), saved)
+            await audit(store(), actor, f"review_{data.verdict}", str(identity))
+            if (
+                active_effects is not None
+                and data.authorize_write
+                and saved.review
+                and saved.review.permits_write
+            ):
                 await active_effects.execute(saved)
         except StateConflict:
             raise HTTPException(409, "Concurrent decision change; reload the item") from None
-        return RedirectResponse(_path(record), status_code=303)
+        return RedirectResponse(f"/review/items/{identity}", status_code=303)
 
     return app
 

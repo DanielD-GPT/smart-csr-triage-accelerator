@@ -2,7 +2,7 @@ x-local: &local
   image: smart-csr-local:dev
   build:
     context: .
-  environment:
+  environment: &local-env
     BACKEND: local
     RUN_MODE: shadow
     LLM_MODE: fake
@@ -16,6 +16,9 @@ x-local: &local
   cap_drop: [ALL]
 
 services:
+  console-seed:
+    <<: *local
+    command: ["python", "-m", "jobs.seed_console"]
   mock-servicenow:
     <<: *local
     volumes: []
@@ -32,6 +35,12 @@ services:
         condition: service_healthy
   reviewer:
     <<: *local
+    environment:
+      <<: *local-env
+      LOCAL_CONSOLE_ROLE: "${LOCAL_CONSOLE_ROLE:-reviewer}"
+    depends_on:
+      console-seed:
+        condition: service_completed_successfully
     command: ["python", "-m", "uvicorn", "reviewer_app.app:app", "--host", "0.0.0.0", "--port", "8000"]
     ports: ["127.0.0.1:${CSR_REVIEW_PORT:-8000}:8000"]
     healthcheck:

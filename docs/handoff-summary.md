@@ -18,21 +18,24 @@ shadow mode. Do not promote the application until the checks below are complete.
 | 9 | Bicep dev/prod profiles, `azd` foundation, workflow host and JSON, intake API and archive, managed identities, diagnostics, alerts and workbook, cost and DR guidance |
 | 10 | Docker and Compose, devcontainer and local tasks, OIDC GitHub and Azure Pipelines release templates, operating docs |
 | 11 | Final safety regressions, local and infrastructure validation, this handoff |
+| Console extension | One app with a P1-first reviewer queue and a read-only operations view; role-checked promotions and raw access, indexed decision pagination, audits, daily rollups, and CSV/Excel exports |
 
 ## Deployment-readiness checklist
 
 | Check | Status | Evidence or next action |
 |---|---|---|
-| Python lint, types, schemas and offline tests | **Done** | 137 passed, 3 opt-in live tests skipped, 92.41% `triage` statement and branch coverage |
+| Python lint, types, schemas and offline tests | **Done** | 139 passed, 3 opt-in live tests skipped, 92.08% `triage` statement and branch coverage |
+| Reviewer App and Operations Console | **Done** | Role, privacy, audit, exports and pagination verified offline; see [console user guide](console-user-guide.md) for views, screenshots and history backfill |
 | Native end-to-end shadow replay | **Done** | HTTP smoke and all 20 replay cases passed across separate local services; the mock counted zero ServiceNow write requests and the worker/reviewer emitted no mail events |
 | Bicep build and lint; PSRule for Azure 1.47.0 | **Done** | Both foundation profiles build and lint, with **0 unsuppressed findings each**; see exceptions below |
 | Blocking infrastructure and Compose CI | **Done** | Both CI systems call shared scripts; Docker-in-Docker also has a devcontainer CI job |
 | Hosted Compose and Codespaces execution | **Needs customer input** | Run the workflows in the destination repository or in Codespaces; there is no Docker runtime on the workstation used for this handoff |
 | Ordered deployment validation wrappers | **Done** | Bash and PowerShell entry points; mocked sequencing, target binding, and skipped-live-test rejection verified |
 | Region, quotas and replication | **Needs customer input** | Choose the subscription and regions, approve exact SKUs and models, and resolve or accept both prod regional exceptions |
-| Network, identity, integrations and approvals | **Needs customer input** | Approve private DNS and egress, runner access, Entra assignments, OAuth, connector mappings, action groups and release approvers |
+| Network, identity, integrations and approvals | **Needs customer input** | Approve private DNS and egress, runner access, the three Entra groups, OAuth, connector mappings, action groups and release approvers |
 | Provider what-if and provisioning | **Needs Azure environment** | Run the validator in the approved dev and prod resource groups; also run a workload preview with the app parameters populated |
 | Foundry, AI Search and ServiceNow live tests | **Needs Azure environment** | Run all three opt-in tests from the authorized runner and retain the JSON validation report |
+| Console history and production role verification | **Needs Azure environment** | Apply Cosmos indexes, backfill retained partitions, check Easy Auth roles and admin-only raw access, and publish verified dashboard evidence |
 | Diagnostics, connectors, effect boundaries and DR | **Needs Azure environment** | Verify audit log delivery, queue scaling and settlement, private ingress, SQL and mailbox triggers, Graph mailbox scope, and restore/rollback |
 | Shadow quality and promotion | **Needs customer input** | Supply approved labels, verify real latency and accuracy, and sign off on the 14-day evidence gate |
 
@@ -78,14 +81,17 @@ the corresponding resource.
 | [app_settings.template.env](../config/app_settings.template.env) | 45 | Search endpoint and incident index |
 | [app_settings.template.env](../config/app_settings.template.env) | 52, 56 | ServiceNow OAuth settings, fields, states and visibility |
 | [app_settings.template.env](../config/app_settings.template.env) | 70 | Service Bus and Cosmos endpoints |
-| [app_settings.template.env](../config/app_settings.template.env) | 77, 81 | Dedicated sender and shared inbox, reviewer URL, tenant and reviewer group |
+| [app_settings.template.env](../config/app_settings.template.env) | 77 | Dedicated sender and shared inbox; reviewer URL |
+| [app_settings.template.env](../config/app_settings.template.env) | 81, 83, 85 | `REVIEWER_GROUP_ID`, `CONSOLE_VIEWER_GROUP_ID`, and `CONSOLE_ADMIN_GROUP_ID`; configure distinct Entra object IDs |
+| [app_settings.template.env](../config/app_settings.template.env) | 89 | Approved input and output token prices per 1,000 tokens |
 | [rules.yaml](../config/rules.yaml) | 3 | Approved severity, review and noise patterns |
 | [servicenow_mapping.yaml](../config/servicenow_mapping.yaml) | 1 | Incident field and priority mapping |
 | [success_criteria.yaml](../config/success_criteria.yaml) | 1, 14 | Thresholds, evidence sample sizes and alert p95 target |
 | [triage_examples.md](../data/examples/triage_examples.md) | 3 | Approved de-identified examples and taxonomy |
 | [main.bicep](../infra/main.bicep) | 18, 20, 22, 24, 26 | Cosmos, workspace and registry replica regions, permitted model versions, immutable image reference |
-| [main.bicep](../infra/main.bicep) | 28, 32, 35 | Reviewer and intake app registrations, workflow principal, vault reference |
-| [main.bicep](../infra/main.bicep) | 37, 40 | ServiceNow origin and client ID, operations action groups |
+| [main.bicep](../infra/main.bicep) | 28, 31, 33 | Reviewer app registration and the three Entra group object IDs |
+| [main.bicep](../infra/main.bicep) | 47, 50 | Intake app registration, workflow principal, vault reference |
+| [main.bicep](../infra/main.bicep) | 52, 55 | ServiceNow origin and client ID, operations action groups |
 | [exceptions.Rule.yaml](../.ps-rule/exceptions.Rule.yaml) | 27, 39 | Approve supported workspace and registry replication regions |
 | [workflow-host.bicep](../infra/workflow-host.bicep) | 5, 7, 9, 11, 13 | Workflow Service Plan, runtime storage reference, file share, managed identity, private subnet |
 | [sql-reader.sql](../infra/sql-reader.sql) | 1 | SQL identity and object names |
@@ -121,9 +127,11 @@ the corresponding resource.
   Azure SQL engine or the on-premises gateway. The connector signature and
   polling behavior need a live authorization and synthetic source trial.
   Mail archiving captures the selected envelope and body, not MIME or attachment bytes.
-- Reviewer feedback is currently embedded in the decision record. The
-  provisioned `review_feedback` container is not used by the app. Reviewer
-  views scan a bounded recent slice, not a production-scale paginated index.
+- The original review remains in the decision record; new correction
+  candidates and promotion dispositions also use `review_feedback`.
+  Historical records require projection backfill for classification filters
+  and non-date sorting. Operational charts do not substitute for verified
+  evaluation labels. Live Cosmos queries and role boundaries need tenant testing.
 - Journal note and email APIs do not expose a common exactly-once transaction
   with Cosmos. Claimed and uncertain effects need manual reconciliation.
   Late group arrivals after the flush grace window remain separately audited;

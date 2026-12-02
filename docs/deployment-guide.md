@@ -219,8 +219,8 @@ periodically to flush mature groups after a late-arrival grace period.
 Register a single-tenant Entra web app with the Container Apps callback
 `https://<reviewer-host>/.auth/login/aad/callback` and require platform Easy
 Auth on the reviewer. Configure the tenant-specific issuer and expected client
-audience. Enable the reviewer security group claim and restrict application
-assignment to that group. The reviewer denies missing or overage group claims;
+audience. Enable group claims and restrict application assignment to the three distinct
+security groups in the [console user guide](console-user-guide.md#setup-and-retained-history). The reviewer denies missing or overage group claims;
 for large memberships use the groups assigned to the app. Never expose the
 reviewer container port directly or forward untrusted identity headers via
 another ingress. Validate that only Azure's authentication layer can inject

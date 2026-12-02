@@ -17,6 +17,10 @@ param foundryEndpoint string
 param vaultUrl string
 param reviewerClientId string
 param reviewerGroupId string
+param consoleViewerGroupId string
+param consoleAdminGroupId string
+param consoleInputCostPer1k string
+param consoleOutputCostPer1k string
 param reviewerTenantId string
 param serviceNowOrigin string
 param serviceNowClientId string
@@ -28,7 +32,7 @@ param rawEndpoint string
 param appInsights string
 
 var privateNetwork = !empty(subnet)
-var deployWorkloads = !empty(appImage) && !empty(reviewerClientId) && !empty(reviewerGroupId) && !empty(reviewerSecretUri)
+var deployWorkloads = !empty(appImage) && !empty(reviewerClientId) && !empty(reviewerGroupId) && !empty(consoleViewerGroupId) && !empty(consoleAdminGroupId) && !empty(reviewerSecretUri)
 var deployIntake = !empty(appImage) && !empty(intakeApiClientId) && !empty(workflowPrincipalId)
 var baseEnv = items({
   BACKEND: 'azure'
@@ -122,6 +126,11 @@ resource servicesApps 'Microsoft.App/containerApps@2025-01-01' = [for (service, 
           { name: 'AZURE_CLIENT_ID', value: app[i].client }
         ], i == 1 ? [
           { name: 'REVIEWER_GROUP_ID', value: reviewerGroupId }
+          { name: 'CONSOLE_VIEWER_GROUP_ID', value: consoleViewerGroupId }
+          { name: 'CONSOLE_ADMIN_GROUP_ID', value: consoleAdminGroupId }
+          { name: 'CONSOLE_INPUT_COST_PER_1K', value: consoleInputCostPer1k }
+          { name: 'CONSOLE_OUTPUT_COST_PER_1K', value: consoleOutputCostPer1k }
+          { name: 'RAW_STORAGE_ENDPOINT', value: rawEndpoint }
           { name: 'REVIEWER_TENANT_ID', value: reviewerTenantId }
           { name: 'REVIEWER_URL', value: 'https://${stem}-reviewer.${env.properties.defaultDomain}' }
           { name: 'REVIEWER_ENTRA_SECRET', secretRef: 'reviewer-entra' }

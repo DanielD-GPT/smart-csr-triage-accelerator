@@ -1,6 +1,8 @@
 import base64
 import binascii
 import json
+from dataclasses import dataclass
+from enum import StrEnum
 from uuid import UUID
 
 from fastapi import HTTPException, Request
@@ -8,17 +10,43 @@ from fastapi import HTTPException, Request
 from triage.settings import Settings
 
 
-def reviewer_identity(request: Request, settings: Settings) -> str:
+class Role(StrEnum):
+    VIEWER = "viewer"
+    REVIEWER = "reviewer"
+    ADMIN = "admin"
+
+
+@dataclass(frozen=True)
+class Actor:
+    identity: str
+    role: Role
+
+    @property
+    def can_review(self) -> bool:
+        return self.role in (Role.REVIEWER, Role.ADMIN)
+
+    @property
+    def admin(self) -> bool:
+        return self.role is Role.ADMIN
+
+
+def actor_for(request: Request, settings: Settings) -> Actor:
     if settings.backend == "local":
         if request.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
             raise HTTPException(403, "Local review is restricted to local hosts")
-        return "local-reviewer"
-    if settings.reviewer_group_id is None or settings.reviewer_tenant_id is None:
+        return Actor("local-reviewer", Role(settings.local_console_role))
+    if settings.reviewer_tenant_id is None:
         raise HTTPException(503, "Reviewer authentication is not configured")
     tenant, reviewer, groups = azure_principal(request)
-    if tenant != str(settings.reviewer_tenant_id) or str(settings.reviewer_group_id) not in groups:
-        raise HTTPException(403, "Reviewer group membership required")
-    return reviewer
+    if tenant == str(settings.reviewer_tenant_id):
+        for identity, role in (
+            (settings.console_admin_group_id, Role.ADMIN),
+            (settings.reviewer_group_id, Role.REVIEWER),
+            (settings.console_viewer_group_id, Role.VIEWER),
+        ):
+            if identity is not None and str(identity) in groups:
+                return Actor(reviewer, role)
+    raise HTTPException(403, "Authorized Entra group membership required")
 
 
 def azure_principal(request: Request) -> tuple[str, str, list[str]]:

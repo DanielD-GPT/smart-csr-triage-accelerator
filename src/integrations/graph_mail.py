@@ -25,7 +25,7 @@ class GraphMailer:
         self.reviewer_url = reviewer_url.rstrip("/")
 
     async def notify(self, record: DecisionRecord) -> None:
-        url = f"{self.reviewer_url}/items/{record.received_date}/{record.item.item_id}"
+        url = f"{self.reviewer_url}/review/items/{record.item.item_id}"
         body = (
             f"Action: {record.decision.policy_action}\n"
             f"Reason: {record.decision.reason}\n"

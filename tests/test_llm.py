@@ -150,7 +150,9 @@ def test_foundry_uses_exact_agent_version_and_no_storage(
     client = Mock(spec=AsyncOpenAI, responses=Mock(create=create))
     request = ModelRequest(alert.item_id, "synthetic")
     result = asyncio.run(FoundryClassifier(client, pins).classify(request, ModelStage.PRIMARY))
-    assert result == ModelReply("{}", 4, 2)
+    assert result == ModelReply(
+        "{}", 4, 2, pins.primary.deployment, pins.primary.version, pins.primary.prompt_revision
+    )
     awaited = create.await_args
     assert awaited is not None
     kwargs = awaited.kwargs

@@ -1,17 +1,14 @@
 import argparse
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
-from jobs.evaluation import Criteria, Metric, failures
-
-
-class SignedDailyMetrics(BaseModel):
-    validation_day: date
-    human_verified: bool
-    false_suppressions: int
-    metrics: dict[str, Metric]
+from integrations.runtime import open_state
+from jobs.console_metrics import VerifiedEvidence, assess_day
+from jobs.evaluation import Criteria
+from triage.settings import Settings
 
 
 def gate(path: Path, criteria: Criteria, last_day: date) -> list[str]:
@@ -20,18 +17,32 @@ def gate(path: Path, criteria: Criteria, last_day: date) -> list[str]:
         day = last_day - timedelta(days=offset)
         report = path / f"{day}.json"
         try:
-            evidence = SignedDailyMetrics.model_validate_json(report.read_bytes())
+            evidence = VerifiedEvidence.model_validate_json(report.read_bytes())
         except (OSError, ValidationError):
             issues.append(f"{day}: verified daily report missing or invalid")
             continue
-        if (
-            evidence.validation_day != day
-            or not evidence.human_verified
-            or evidence.false_suppressions != 0
-        ):
-            issues.append(f"{day}: unverified evidence or false suppression")
-        issues.extend(f"{day}: {issue}" for issue in failures(evidence.metrics, criteria))
+        issues.extend(f"{day}: {issue}" for issue in assess_day(evidence, criteria, day))
     return issues
+
+
+async def publish(path: Path, criteria: Criteria, last_day: date) -> None:
+    async with open_state(Settings()) as store:
+        for offset in range(criteria.consecutive_days):
+            day = last_day - timedelta(days=offset)
+            report = path / f"{day}.json"
+            if not report.is_file():
+                continue
+            evidence = VerifiedEvidence.model_validate_json(report.read_bytes())
+            if evidence.validation_day != day:
+                raise ValueError(f"{day}: validation-day mismatch")
+            await store.save_doc(
+                "metrics",
+                {
+                    "id": "verified",
+                    "received_date": day.isoformat(),
+                    **evidence.model_dump(mode="json"),
+                },
+            )
 
 
 def main() -> None:
@@ -41,11 +52,18 @@ def main() -> None:
     parser.add_argument("reports", type=Path)
     parser.add_argument("--criteria", type=Path, default=Path("config/success_criteria.yaml"))
     parser.add_argument(
+        "--publish-metrics",
+        action="store_true",
+        help="Publish the supplied dated reports to the configured metrics store.",
+    )
+    parser.add_argument(
         "--last-day", type=date.fromisoformat, default=datetime.now(UTC).date() - timedelta(days=1)
     )
     args = parser.parse_args()
     criteria = Criteria.load(args.criteria)
     errors = gate(args.reports, criteria, args.last_day)
+    if args.publish_metrics:
+        asyncio.run(publish(args.reports, criteria, args.last_day))
     if errors:
         print("\n".join(errors))
         raise SystemExit(1)

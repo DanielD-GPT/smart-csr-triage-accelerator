@@ -35,9 +35,10 @@ docker compose up --wait --build
 docker compose exec -T worker python scripts/seed_sample.py
 ```
 
-Open `http://127.0.0.1:8000/?view=shadow`; the fake classifier's sample
-produces a proposed create with no external effects. Stop with
-`docker compose down`; it preserves the local volume.
+Open `http://127.0.0.1:8000/review` for the reviewer queue or
+`http://127.0.0.1:8000/console` for operations. Compose seeds both views with
+synthetic shadow decisions. Stop with `docker compose down`; it preserves
+the local volume. See the [console user guide](docs/console-user-guide.md).
 
 On Linux or in Codespaces, run `bash scripts/verify-compose.sh` for the
 same test as CI: an isolated Compose project, the HTTP smoke test, the

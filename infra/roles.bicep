@@ -17,6 +17,14 @@ resource search 'Microsoft.Search/searchServices@2024-06-01-preview' existing = 
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = { name: registryName }
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = { name: vaultName }
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = { name: storageName }
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' existing = {
+  parent: storage
+  name: 'default'
+}
+resource archive 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' existing = {
+  parent: blobService
+  name: 'raw'
+}
 resource insights 'Microsoft.Insights/components@2020-02-02' existing = { name: insightsName }
 resource ai 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = { name: aiName }
 resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' existing = { parent: ai, name: projectName }
@@ -37,6 +45,7 @@ resource busRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (p
     principalType: 'ServicePrincipal'
   }
 }]
+// Database scope includes the audit and metrics containers in both profiles.
 resource cosmosRoles 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = [for principal in [worker, reviewer, jobs]: {
   parent: db
   name: guid(db.id, principal, database)
@@ -79,6 +88,15 @@ resource blobs 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: {
     roleDefinitionId: subscriptionResourceId(rolesPath, 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
     principalId: intake
+    principalType: 'ServicePrincipal'
+  }
+}
+resource reviewerRawReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(archive.id, reviewer, 'raw-read')
+  scope: archive
+  properties: {
+    roleDefinitionId: subscriptionResourceId(rolesPath, '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
+    principalId: reviewer
     principalType: 'ServicePrincipal'
   }
 }

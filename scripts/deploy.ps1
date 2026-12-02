@@ -15,7 +15,9 @@ try {
     $overridesObject = $Overrides | ConvertFrom-Json -AsHashtable
     $allowed = @('prefix','location','tags','secondaryRegion','logReplicaRegion','registryReplicaRegion','reviewerClientId',
         'reviewerGroupId','reviewerTenantId','reviewerSecretUri','intakeApiClientId',
-        'workflowPrincipalId','serviceNowOrigin','serviceNowClientId','modelDeployments','actionGroupIds')
+        'workflowPrincipalId','serviceNowOrigin','serviceNowClientId','modelDeployments','actionGroupIds',
+        'consoleViewerGroupId','consoleAdminGroupId','decisionRetentionDays','consoleAuditRetentionDays',
+        'consoleMetricsRetentionDays','consoleInputCostPer1k','consoleOutputCostPer1k')
     if (@($overridesObject.Keys | Where-Object { $_ -notin $allowed }).Count) {
         throw 'Deployment overrides include an unsupported parameter.'
     }
@@ -39,6 +41,7 @@ try {
         '--template-file','infra/main.bicep','--parameters',"@$mergedFile",'--no-pretty-print') | Out-Host
     if (!$Apply) { return }
     if (!$overridesObject.reviewerClientId -or !$overridesObject.reviewerGroupId `
+        -or !$overridesObject.consoleViewerGroupId -or !$overridesObject.consoleAdminGroupId `
         -or !$overridesObject.reviewerSecretUri -or !$overridesObject.serviceNowOrigin `
         -or !$overridesObject.serviceNowClientId) {
         throw 'An application release requires reviewer, ServiceNow, and Key Vault configuration.'

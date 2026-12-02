@@ -2,10 +2,8 @@ import argparse
 import asyncio
 import csv
 import json
-import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
-from html import unescape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -197,18 +195,45 @@ async def replay_stack(cases: list[Case], intake: str, reviewer: str) -> list[Ob
                 raise RuntimeError(f"Replay {case.id} received the wrong intake ID")
             async with asyncio.timeout(45):
                 while True:
-                    response = await http.get(
-                        f"{reviewer}/items/{item.received_at.date()}/{identity}"
-                    )
+                    response = await http.get(f"{reviewer}/console/api/items/{identity}")
                     if response.status_code == 404:
                         await asyncio.sleep(0.25)
                         continue
                     response.raise_for_status()
-                    rendered = re.search(r"<pre>(.*?)</pre>", response.text, flags=re.DOTALL)
-                    if rendered is None:
-                        raise RuntimeError(f"Replay {case.id} did not return a decision")
-                    record = DecisionRecord.model_validate_json(unescape(rendered[1]))
-                    return observe(case, record, perf_counter() - start)
+                    result = response.json()
+                    if (
+                        result["item_id"] != str(identity)
+                        or result["run_mode"] != RunMode.SHADOW
+                        or result["write_state"] != "pending"
+                        or result["mail_state"] != "pending"
+                        or result["servicenow_ticket"] is not None
+                    ):
+                        raise RuntimeError(
+                            f"Replay {case.id} received wrong decision or unexpected effect"
+                        )
+                    return Observation(
+                        expected=case.expected,
+                        predicted=result["policy_action"],
+                        expected_p1=case.p1,
+                        predicted_p1=result["priority"] == 1,
+                        expected_ticket=case.ticket,
+                        predicted_ticket=result["related_ticket"],
+                        requires_review=result["requires_review"],
+                        latency_segment="p1"
+                        if case.p1
+                        else "csr"
+                        if case.source is Source.CSR
+                        else "alert",
+                        seconds=perf_counter() - start,
+                        predicted_fields=result["proposed_servicenow_payload"],
+                        expected_fields={
+                            "category": "application",
+                            "priority": "3",
+                            "assignment_group": "application_support",
+                        }
+                        if case.expected is Action.CREATE and not case.p1
+                        else {},
+                    )
 
         return await asyncio.gather(*(submit(c, i) for c, i in zip(cases, inputs, strict=True)))
 

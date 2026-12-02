@@ -80,6 +80,12 @@ class Settings(BaseSettings, Thresholds):
     review_sender_address: str | None = None
     reviewer_url: HttpUrl | None = None
     reviewer_group_id: UUID | None = None
+    console_viewer_group_id: UUID | None = None
+    console_admin_group_id: UUID | None = None
+    local_console_role: Literal["viewer", "reviewer", "admin"] = "reviewer"
+    console_input_cost_per_1k: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.0
+    console_output_cost_per_1k: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.0
+    console_success_criteria: Path = Path("config/success_criteria.yaml")
     reviewer_tenant_id: UUID | None = None
     raw_storage_endpoint: HttpUrl | None = None
     intake_principal_id: UUID | None = None
