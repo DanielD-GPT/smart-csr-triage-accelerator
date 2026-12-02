@@ -1,0 +1,53 @@
+x-local: &local
+  image: smart-csr-local:dev
+  build:
+    context: .
+  environment:
+    BACKEND: local
+    RUN_MODE: shadow
+    LLM_MODE: fake
+    LOCAL_DB: /state/triage-local.sqlite3
+    SERVICENOW_MODE: mock
+    SERVICENOW_URL: http://mock-servicenow:8000
+  volumes:
+    - state:/state
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+
+services:
+  mock-servicenow:
+    <<: *local
+    volumes: []
+    command: ["python", "-m", "uvicorn", "integrations.mock_servicenow:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  worker:
+    <<: *local
+    depends_on:
+      mock-servicenow:
+        condition: service_healthy
+  reviewer:
+    <<: *local
+    command: ["python", "-m", "uvicorn", "reviewer_app.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  intake:
+    <<: *local
+    command: ["python", "-m", "uvicorn", "jobs.intake_api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8001:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  state:

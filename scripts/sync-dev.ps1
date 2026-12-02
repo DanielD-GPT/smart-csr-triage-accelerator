@@ -8,6 +8,8 @@ try {
     $env:VIRTUAL_ENV = $venv
     & $python -m uv --system-certs pip compile --python $python pyproject.toml --group dev --universal --python-version 3.12 --generate-hashes --no-header -o requirements-dev.lock --quiet
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    & $python -m uv --system-certs pip compile --python $python pyproject.toml --universal --python-version 3.12 --generate-hashes --no-header -o requirements.lock --quiet
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $python -m uv --system-certs pip install --python $python --require-hashes -r requirements-dev.lock
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $python -m uv --system-certs pip install --python $python --no-deps --no-build-isolation -e .

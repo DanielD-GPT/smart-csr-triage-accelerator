@@ -41,6 +41,31 @@ wrapper. Set `CSR_PROFILE=prod` in the azd environment for a prod foundation.
 The image, app registrations, and model parameters are deliberately not
 guessed. Deploy workloads in a second pass after the image and pins exist.
 
+## Release pipeline
+
+Create protected `dev`/`prod` GitHub environments or `csr-dev`/`csr-prod`
+Azure Pipelines environments. Require a human approver and constrain the
+production environment to `main`. Create federated credentials per
+environment; never share a deploy principal between dev and prod. Use a
+private Linux runner for prod with private DNS, Docker, PowerShell and Azure
+CLI. Register `csr-private` as the runner label or Azure Pipelines pool.
+
+Set `AZURE_RESOURCE_GROUP` and `CSR_OVERRIDES_JSON` (non-secret ARM
+values; see `infra/main.bicep`). Developer defaults assume configured model
+deployment names and Global Standard; if you use alternatives, set the same
+values on the publisher and runtime. In GitHub also set `AZURE_CLIENT_ID`,
+`AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`; in Azure Pipelines configure the
+matching `csr-<profile>-oidc` workload identity service connection.
+`CSR_WORKFLOW_HOST` is optional and must be a preconfigured Standard workflow
+host in the target resource group. Keep connectors disabled until verified.
+
+GitHub workflow dispatch defaults to preview. Its apply path (and the Azure
+Pipelines gated release) builds the requested commit, pushes a SHA-tagged
+image, bootstraps the index and agent versions, and deploys a shadow revision.
+Do not grant shell or runner access to untrusted PRs. Review the what-if
+output and resolve PSRule findings before approving release. This pipeline
+has not been run with customer credentials.
+
 ## Standard Logic Apps
 
 Use the optional `infra/workflow-host.bicep` module for an approved Workflow

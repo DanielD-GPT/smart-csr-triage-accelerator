@@ -16,3 +16,4 @@ dist/
 /reports/
 *.sqlite3
 *.sqlite3-*
+/raw-mock/

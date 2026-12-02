@@ -52,7 +52,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "scripts", "tests", "eval"]
+files = ["src", "scripts", "tests", "eval", "tasks.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
