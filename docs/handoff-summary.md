@@ -19,25 +19,55 @@ shadow mode. Do not promote the application until the checks below are complete.
 | 10 | Docker and Compose, devcontainer and local tasks, OIDC GitHub and Azure Pipelines release templates, operating docs |
 | 11 | Final safety regressions, local and infrastructure validation, this handoff |
 
-## Verification
+## Deployment-readiness checklist
 
-| Check | Result |
-|---|---|
-| Ruff, strict mypy, schema freshness, full Python suite | Pass on isolated Python 3.12: 134 passed, 3 live skips, 92.41% statement and branch coverage on `triage` |
-| Synthetic replay | All thresholds passed on 20 local fixture cases; not evidence of production model quality |
-| Local HTTP smoke | Mock ServiceNow, intake, raw archive, SQLite inbox, worker and reviewer exercised together; shadow created no external effects |
-| Docker Compose | YAML parsed and a Compose smoke job is defined in CI; container execution still to verify on a Docker host |
-| Bicep | Foundation, Logic Apps host, and `azd` wrapper compiled; both parameter profiles compiled |
-| PSRule for Azure 1.47.0 | Ran on expanded foundation profiles: 17 dev findings and 7 prod findings. Not a clean policy pass |
-| Provider what-if / live Foundry, Search, ServiceNow / release pipelines | Not run against customer resources |
+| Check | Status | Evidence or next action |
+|---|---|---|
+| Python lint, types, schemas and offline tests | **Done** | 137 passed, 3 opt-in live tests skipped, 92.41% `triage` statement and branch coverage |
+| Native end-to-end shadow replay | **Done** | HTTP smoke and all 20 replay cases passed across separate local services; the mock counted zero ServiceNow write requests and the worker/reviewer emitted no mail events |
+| Bicep build and lint; PSRule for Azure 1.47.0 | **Done** | Both foundation profiles build and lint, with **0 unsuppressed findings each**; see exceptions below |
+| Blocking infrastructure and Compose CI | **Done** | Both CI systems call shared scripts; Docker-in-Docker also has a devcontainer CI job |
+| Hosted Compose and Codespaces execution | **Needs customer input** | Run the workflows in the destination repository or in Codespaces; there is no Docker runtime on the workstation used for this handoff |
+| Ordered deployment validation wrappers | **Done** | Bash and PowerShell entry points; mocked sequencing, target binding, and skipped-live-test rejection verified |
+| Region, quotas and replication | **Needs customer input** | Choose the subscription and regions, approve exact SKUs and models, and resolve or accept both prod regional exceptions |
+| Network, identity, integrations and approvals | **Needs customer input** | Approve private DNS and egress, runner access, Entra assignments, OAuth, connector mappings, action groups and release approvers |
+| Provider what-if and provisioning | **Needs Azure environment** | Run the validator in the approved dev and prod resource groups; also run a workload preview with the app parameters populated |
+| Foundry, AI Search and ServiceNow live tests | **Needs Azure environment** | Run all three opt-in tests from the authorized runner and retain the JSON validation report |
+| Diagnostics, connectors, effect boundaries and DR | **Needs Azure environment** | Verify audit log delivery, queue scaling and settlement, private ingress, SQL and mailbox triggers, Graph mailbox scope, and restore/rollback |
+| Shadow quality and promotion | **Needs customer input** | Supply approved labels, verify real latency and accuracy, and sign off on the 14-day evidence gate |
 
-Remaining production foundation findings were registry/workspace geographic
-replication, VNet NSG and explicit egress, Key Vault and Service Bus audit log
-detection, and the Container Apps internal-ingress rule. The templates define
-private endpoints and eligible diagnostics but policy detection does not prove
-delivery or perimeter isolation. Review each finding and verify the actual
-diagnostic categories and connectivity on the target resource group. Re-run
-PSRule with populated parameters to cover optional workloads too.
+### PSRule exceptions
+
+The policy gate evaluates the expanded foundation templates. Dev now uses
+ZRS raw storage and seven-day continuous Cosmos backup. Prod has explicit
+Key Vault and Service Bus audit categories, NSGs, explicit subnet egress,
+and an internal Container Apps environment with private DNS. Static policy
+checks do not prove provider deployment or log delivery.
+
+The only exceptions are in [exceptions.Rule.yaml](../.ps-rule/exceptions.Rule.yaml).
+Dev exceptions match resources tagged `environment=dev`; the two prod
+exceptions match only their resource's Bicep-controlled `prod-pending`
+replica tag. Providing an approved region removes that suppression from
+the corresponding resource.
+
+| Profile | Rule | Reason |
+|---|---|---|
+| Dev | `Azure.Log.Replication` | Single-region ingestion avoids duplicate workspace costs. |
+| Dev | `Azure.KeyVault.Firewall` | Entra RBAC over public HTTPS avoids a private runner. |
+| Dev | `Azure.Storage.Firewall` | Entra RBAC over public HTTPS avoids Private Link costs. |
+| Dev | `Azure.Cosmos.AvailabilityZone` | Single-region serverless preserves the POC price point and broader region choice. |
+| Dev | `Azure.Cosmos.PublicAccess` | Entra-only access avoids a private endpoint. |
+| Dev | `Azure.Search.QuerySLA` | One Basic replica avoids paid query capacity. |
+| Dev | `Azure.Search.IndexSLA` | One Basic replica avoids paid indexing capacity. |
+| Dev | `Azure.ACR.GeoReplica` | Disposable test images do not require cross-region storage. |
+| Dev | `Azure.ACR.MinSku` | Basic avoids Premium registry charges. |
+| Dev | `Azure.ACR.ExportPolicy` | Disabling export requires private Premium ACR. |
+| Dev | `Azure.AI.PublicAccess` | Entra-only access allows a low-cost public POC. |
+| Dev | `Azure.AI.PrivateEndpoints` | The POC avoids private endpoint and runner costs. |
+| Dev | `Azure.ContainerApp.AvailabilityZone` | The POC avoids the zonal VNet workload footprint. |
+| Dev | `Azure.ContainerApp.PublicAccess` | Entra-protected HTTPS lets invited POC reviewers connect without a private runner. |
+| Prod | `Azure.Log.Replication` | Customer must choose a supported paired workspace region and confirm diagnostic data residency. |
+| Prod | `Azure.ACR.GeoReplica` | Customer must choose a replica region that meets residency, RTO, and budget. |
 
 ## Customer items marked in source
 
@@ -53,9 +83,10 @@ PSRule with populated parameters to cover optional workloads too.
 | [servicenow_mapping.yaml](../config/servicenow_mapping.yaml) | 1 | Incident field and priority mapping |
 | [success_criteria.yaml](../config/success_criteria.yaml) | 1, 14 | Thresholds, evidence sample sizes and alert p95 target |
 | [triage_examples.md](../data/examples/triage_examples.md) | 3 | Approved de-identified examples and taxonomy |
-| [main.bicep](../infra/main.bicep) | 18, 20, 22 | Secondary region (if required), permitted model versions, immutable image reference |
-| [main.bicep](../infra/main.bicep) | 24, 28, 31 | Reviewer and intake app registrations, workflow principal, vault reference |
-| [main.bicep](../infra/main.bicep) | 33, 36 | ServiceNow origin and client ID, operations action groups |
+| [main.bicep](../infra/main.bicep) | 18, 20, 22, 24, 26 | Cosmos, workspace and registry replica regions, permitted model versions, immutable image reference |
+| [main.bicep](../infra/main.bicep) | 28, 32, 35 | Reviewer and intake app registrations, workflow principal, vault reference |
+| [main.bicep](../infra/main.bicep) | 37, 40 | ServiceNow origin and client ID, operations action groups |
+| [exceptions.Rule.yaml](../.ps-rule/exceptions.Rule.yaml) | 27, 39 | Approve supported workspace and registry replication regions |
 | [workflow-host.bicep](../infra/workflow-host.bicep) | 5, 7, 9, 11, 13 | Workflow Service Plan, runtime storage reference, file share, managed identity, private subnet |
 | [sql-reader.sql](../infra/sql-reader.sql) | 1 | SQL identity and object names |
 | [integration-checklist.md](integration-checklist.md) | 3, 6, 9, 13, 17, 19, 22 | Subscription/network, ServiceNow, SQL, mailbox, reviewer, historical labels, and external verification |
@@ -65,10 +96,10 @@ PSRule with populated parameters to cover optional workloads too.
 ## Before deployment or promotion
 
 1. Select the approved subscription, target regions, and private release
-   runner. Execute the two `az deployment group what-if` commands in the
-   [deployment guide](deployment-guide.md) with the actual parameters. Resolve
-   the policy findings and check the exact SKUs, regional zones, Foundry model
-   capacity and network requirements. No target was selected implicitly.
+   runner. Run the Bash or PowerShell validator in preview mode using the
+   [deployment guide](deployment-guide.md). Review provider what-if, PSRule
+   exceptions, exact SKUs, regional zones, model capacity and network requirements
+   before adding `--apply`. No target was selected implicitly.
 2. Set up Entra identities, private DNS/egress, runtime connectors and ServiceNow
    ACLs. Verify the Azure scaler sees queue depth, publish the Search index and
    Foundry versions, and exercise queue settlement, Cosmos partition queries,

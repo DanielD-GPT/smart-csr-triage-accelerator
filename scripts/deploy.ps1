@@ -13,7 +13,7 @@ try {
     if ($CommitSha -notmatch '^[a-f0-9]{40}$') { throw 'Expected a full Git commit SHA.' }
     $paramFile = "infra/main.$Profile.bicepparam"
     $overridesObject = $Overrides | ConvertFrom-Json -AsHashtable
-    $allowed = @('prefix','location','tags','secondaryRegion','reviewerClientId',
+    $allowed = @('prefix','location','tags','secondaryRegion','logReplicaRegion','registryReplicaRegion','reviewerClientId',
         'reviewerGroupId','reviewerTenantId','reviewerSecretUri','intakeApiClientId',
         'workflowPrincipalId','serviceNowOrigin','serviceNowClientId','modelDeployments','actionGroupIds')
     if (@($overridesObject.Keys | Where-Object { $_ -notin $allowed }).Count) {

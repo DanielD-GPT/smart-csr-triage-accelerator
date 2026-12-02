@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from typing import Annotated, Literal, Protocol
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from azure.core.exceptions import ResourceExistsError
 from azure.storage.blob.aio import ContainerClient
@@ -60,9 +60,13 @@ class LocalArchive:
         await asyncio.to_thread(persist)
 
 
+def intake_id(source: str, source_id: str) -> UUID:
+    return uuid5(NAMESPACE_URL, json.dumps(["smart-csr", source, source_id]))
+
+
 async def ingest(raw: IntakeInput, archive: RawArchive, publisher: Publisher) -> CanonicalItem:
     source = Source(raw.source)
-    identity = uuid5(NAMESPACE_URL, json.dumps(["smart-csr", raw.source, raw.source_id]))
+    identity = intake_id(raw.source, raw.source_id)
     path = f"{source.value}/{identity}.json"
     text = (html_to_text(raw.body) if raw.is_html else raw.body)[:16_384]
     signature = normalize_signature(raw.error or raw.subject or text)

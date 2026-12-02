@@ -5,10 +5,15 @@ param location string
 @allowed(['dev', 'prod'])
 param profile string = 'dev'
 param resourceGroupName string = 'rg-csr-${environmentName}'
+param resourceGroupLocation string = ''
+param modelDeploymentsJson string = '[]'
+param secondaryRegion string = ''
+param logReplicaRegion string = ''
+param registryReplicaRegion string = ''
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: resourceGroupName
-  location: location
+  name: empty(resourceGroupName) ? 'rg-csr-${environmentName}' : resourceGroupName
+  location: empty(resourceGroupLocation) ? location : resourceGroupLocation
   tags: { 'azd-env-name': environmentName, application: 'smart-csr' }
 }
 
@@ -18,6 +23,13 @@ module foundation './main.bicep' = {
   params: {
     profile: profile
     location: location
+    enablePrivateNetworking: profile == 'prod'
+    enableLocks: profile == 'prod'
+    modelDeployments: json(modelDeploymentsJson)
+    secondaryRegion: secondaryRegion
+    logReplicaRegion: logReplicaRegion
+    registryReplicaRegion: registryReplicaRegion
+    logRetentionDays: profile == 'prod' ? 90 : 30
     tags: { 'azd-env-name': environmentName }
   }
 }

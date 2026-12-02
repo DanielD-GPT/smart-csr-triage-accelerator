@@ -33,7 +33,7 @@ services:
   reviewer:
     <<: *local
     command: ["python", "-m", "uvicorn", "reviewer_app.app:app", "--host", "0.0.0.0", "--port", "8000"]
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${CSR_REVIEW_PORT:-8000}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
       interval: 3s
@@ -42,7 +42,7 @@ services:
   intake:
     <<: *local
     command: ["python", "-m", "uvicorn", "jobs.intake_api:app", "--host", "0.0.0.0", "--port", "8000"]
-    ports: ["127.0.0.1:8001:8000"]
+    ports: ["127.0.0.1:${CSR_INTAKE_PORT:-8001}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
       interval: 3s

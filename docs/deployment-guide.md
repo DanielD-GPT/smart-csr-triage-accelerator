@@ -16,15 +16,15 @@ Run local template and policy checks before attempting either profile:
 .\scripts\verify-infra.ps1 -Policy   # Requires PSRule.Rules.Azure
 ```
 
-The script writes separate PSRule reports under `reports/infra`. The dev
-profile deliberately trades off redundancy, private networking, and Search
-SLA. For prod, review the remaining provider/policy evidence before go-live:
-network security groups and approved egress, regional registry and workspace
-replication, and audit-log resource linkage. The production Container Apps
-environment uses an external ingress type with public network access disabled
-and a private endpoint; PSRule's internal-only rule may still flag it. Verify
-the public endpoint is inaccessible and private ingress works rather than
-waiving the rule based on template inspection alone.
+The script compiles and lints both profiles and writes separate PSRule reports
+under `reports/infra`. Unsuppressed failures fail CI. Review the
+[suppression inventory](handoff-summary.md#psrule-exceptions) before release.
+Production Container Apps ingress uses the environment's internal load
+balancer and private DNS; dependent data services use Private Link. Verify
+resolution and HTTPS from the private runner, and confirm the configured NAT
+egress and NSGs fit your security policy. An old external Container Apps
+environment cannot be converted in place: plan a replacement and use the
+DR runbook. Do not remove resource locks to force an in-place conversion.
 
 In the customer-approved subscription, create the target resource group
 through the customer's normal process, then run both read-only previews.
@@ -40,6 +40,59 @@ az deployment group what-if --subscription "<approved-subscription>" --resource-
 wrapper. Set `CSR_PROFILE=prod` in the azd environment for a prod foundation.
 The image, app registrations, and model parameters are deliberately not
 guessed. Deploy workloads in a second pass after the image and pins exist.
+
+### Ordered deployment validator
+
+Use an approved test resource group, Cloud Shell or a workstation with Azure
+CLI and `azd`, and the repository's isolated Python 3.12 environment. Sign in
+to both CLIs with authorized principals. For prod, use a runner that can
+reach private Key Vault, Foundry, and Search endpoints. First prepare a JSON
+array of approved model deployments. Each entry has `deployment`, `name`,
+`version`, `sku`, and integer `capacity`, matching `modelDeployments` in the
+Bicep template. Deployment aliases and SKUs must match the Foundry settings
+in the process; the selected model versions must exist in the regional
+catalog. Catalog presence is not a quota or capacity guarantee.
+
+```bash
+bash scripts/validate_deployment.sh \
+  --subscription '<approved-subscription-guid>' \
+  --resource-group '<existing-approved-rg>' --profile dev \
+  --models '<path-to-approved-models.json>'
+```
+
+```powershell
+.\scripts\validate_deployment.ps1 `
+  --subscription '<approved-subscription-guid>' `
+  --resource-group '<existing-approved-rg>' --profile dev `
+  --models '<path-to-approved-models.json>'
+```
+
+By default this runs the model and region preflight and `az deployment group
+what-if` only. Review the preview before rerunning with `--apply`. To show a
+reviewable copy of the proposed resource changes, add `--what-if-report
+reports/deployment-what-if.json` to the preview command. Treat these raw
+provider results as deployment metadata; do not commit them. For prod, pass
+approved `--secondary-region`, `--log-replica-region`, and
+`--registry-replica-region` as applicable. `--location` overrides the resource
+group's location for the resources; `azd` keeps the resource group's location.
+
+`--apply` creates a uniquely named local `azd` environment and provisions the
+foundation. It checks the resulting deployment and the Foundry project
+deployments, then runs the three live pytest cases independently; skips are
+failures, not passes. Set `SERVICENOW_MODE=live`, `SERVICENOW_URL`, and
+`SERVICENOW_CLIENT_ID` in the process, and install the read-only OAuth secret
+in the target vault. The operator needs rights to read the secrets and query
+the data planes. The index and published Foundry pin secret must already
+exist, or add `--bootstrap` to create/update the index and publish pins
+after provisioning. Grant the relevant data-plane roles first, and confirm
+the Search schema and version changes are approved. No ServiceNow incident
+changes or customer emails are sent by the validator.
+
+The JSON report defaults to `reports/deployment-validation.json` (`--report`
+overrides the destination); it records `PASS`, `FAIL`, or `PREVIEW ONLY` and
+each step's result. Provider checks return nonzero on failure. The foundation
+validator does not release a workload image or replace the separate
+populated workload what-if, connector validation, and deployment gates.
 
 ## Release pipeline
 

@@ -25,18 +25,62 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
   tags: tags
   properties: { addressSpace: { addressPrefixes: ['10.96.0.0/16'] } }
 }
-resource apps 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' = {
+var subnetNames = ['apps', 'private-endpoints']
+resource nsgs 'Microsoft.Network/networkSecurityGroups@2024-01-01' = [for name in subnetNames: {
+  name: '${stem}-${name}-nsg'
+  location: location
+  tags: tags
+  properties: {
+    securityRules: [{
+      name: 'deny-lateral-admin'
+      properties: {
+        priority: 100
+        protocol: 'Tcp'
+        access: 'Deny'
+        direction: 'Outbound'
+        sourceAddressPrefix: '*'
+        sourcePortRange: '*'
+        destinationAddressPrefix: 'VirtualNetwork'
+        destinationPortRanges: ['22', '3389']
+      }
+    }]
+  }
+}]
+resource egressIp 'Microsoft.Network/publicIPAddresses@2024-01-01' = {
+  name: '${stem}-egress'
+  location: location
+  tags: tags
+  sku: { name: 'Standard' }
+  zones: ['1', '2', '3']
+  properties: { publicIPAllocationMethod: 'Static' }
+}
+resource egress 'Microsoft.Network/natGateways@2024-01-01' = {
+  name: '${stem}-egress'
+  location: location
+  tags: tags
+  sku: { name: 'Standard' }
+  properties: { publicIpAddresses: [{ id: egressIp.id }] }
+}
+resource apps 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   parent: vnet
   name: 'apps'
   properties: {
     addressPrefix: '10.96.0.0/23'
+    defaultOutboundAccess: false
+    networkSecurityGroup: { id: nsgs[0].id }
+    natGateway: { id: egress.id }
     delegations: [{ name: 'aca', properties: { serviceName: 'Microsoft.App/environments' } }]
   }
 }
-resource pe 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' = {
+resource pe 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   parent: vnet
   name: 'private-endpoints'
-  properties: { addressPrefix: '10.96.2.0/24', privateEndpointNetworkPolicies: 'Disabled' }
+  properties: {
+    addressPrefix: '10.96.2.0/24'
+    defaultOutboundAccess: false
+    networkSecurityGroup: { id: nsgs[1].id }
+    privateEndpointNetworkPolicies: 'NetworkSecurityGroupEnabled'
+  }
 }
 resource monitor 'Microsoft.Insights/privateLinkScopes@2021-07-01-preview' = {
   name: '${stem}-ampls'
@@ -85,5 +129,4 @@ resource zoneGroups 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@202
   dependsOn: [dnsLinks]
 }]
 output appsSubnet string = apps.id
-output endpointsSubnet string = pe.id
 output vnetId string = vnet.id

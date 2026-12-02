@@ -4,6 +4,12 @@
   "parameters": {
     "environmentName": { "value": "${AZURE_ENV_NAME}" },
     "location": { "value": "${AZURE_LOCATION}" },
-    "profile": { "value": "${CSR_PROFILE=dev}" }
+    "profile": { "value": "${CSR_PROFILE=dev}" },
+    "resourceGroupName": { "value": "${CSR_RESOURCE_GROUP=}" },
+    "resourceGroupLocation": { "value": "${CSR_RESOURCE_GROUP_LOCATION=}" },
+    "modelDeploymentsJson": { "value": "${CSR_MODEL_DEPLOYMENTS_JSON=[]}" },
+    "secondaryRegion": { "value": "${CSR_SECONDARY_REGION=}" },
+    "logReplicaRegion": { "value": "${CSR_LOG_REPLICA_REGION=}" },
+    "registryReplicaRegion": { "value": "${CSR_REGISTRY_REPLICA_REGION=}" }
   }
 }

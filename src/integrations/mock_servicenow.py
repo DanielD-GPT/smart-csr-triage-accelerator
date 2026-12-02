@@ -1,8 +1,11 @@
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
+from pydantic import TypeAdapter
 
 from integrations.servicenow import SN_DATE
 
@@ -27,10 +30,15 @@ def create_app(rows: list[dict[str, str]] | None = None) -> FastAPI:
             }
         ]
     )
+    writes = 0
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/_mock/effects")
+    async def effects() -> dict[str, int]:
+        return {"write_requests": writes}
 
     @app.get("/api/now/table/incident")
     async def incidents(
@@ -57,6 +65,8 @@ def create_app(rows: list[dict[str, str]] | None = None) -> FastAPI:
 
     @app.post("/api/now/table/incident", status_code=201)
     async def create(payload: dict[str, str]) -> dict[str, dict[str, str]]:
+        nonlocal writes
+        writes += 1
         record = payload | {
             "number": f"INC{10000 + len(records)}",
             "sys_id": uuid4().hex,
@@ -69,6 +79,8 @@ def create_app(rows: list[dict[str, str]] | None = None) -> FastAPI:
 
     @app.patch("/api/now/table/incident/{sys_id}")
     async def note(sys_id: str, payload: dict[str, str]) -> dict[str, dict[str, str]]:
+        nonlocal writes
+        writes += 1
         for record in records:
             if record["sys_id"] == sys_id:
                 if record["state"] not in {"1", "2", "3"}:
@@ -80,4 +92,7 @@ def create_app(rows: list[dict[str, str]] | None = None) -> FastAPI:
     return app
 
 
-app = create_app()
+fixture = os.getenv("MOCK_SERVICENOW_FIXTURE")
+app = create_app(
+    TypeAdapter(list[dict[str, str]]).validate_json(Path(fixture).read_bytes()) if fixture else None
+)

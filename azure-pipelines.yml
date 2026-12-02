@@ -33,7 +33,33 @@ stages:
               .venv/bin/python scripts/export_schemas.py --check
               .venv/bin/python -m pytest
               .venv/bin/python eval/replay.py
-          - pwsh: ./scripts/verify-infra.ps1
+      - job: infrastructure
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - pwsh: |
+              $ErrorActionPreference = 'Stop'
+              Install-Module PSRule.Rules.Azure -RequiredVersion 1.47.0 -Scope CurrentUser -Force
+              ./scripts/verify-infra.ps1 -Policy
+            displayName: Build and lint Bicep; enforce PSRule for Azure
+          - publish: reports/infra
+            artifact: infrastructure-policy-findings
+            condition: succeededOrFailed()
+      - job: compose
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.12'
+          - bash: |
+              set -euo pipefail
+              python -m venv .venv
+              .venv/bin/python -c "import sys,pathlib; assert pathlib.Path(sys.prefix)==pathlib.Path('.venv').resolve() and sys.version_info[:2]==(3,12)"
+              .venv/bin/python -m pip --require-virtualenv install --require-hashes -r requirements-dev.lock
+              .venv/bin/python -m pip --require-virtualenv install --no-deps --no-build-isolation -e .
+              bash scripts/verify-compose.sh
+            displayName: Replay synthetic shadow traffic through Compose
   - ${{ if eq(parameters.deploy, true) }}:
       - stage: Deploy
         dependsOn: Verify

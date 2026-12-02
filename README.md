@@ -39,6 +39,11 @@ Open `http://127.0.0.1:8000/?view=shadow`; the fake classifier's sample
 produces a proposed create with no external effects. Stop with
 `docker compose down`; it preserves the local volume.
 
+On Linux or in Codespaces, run `bash scripts/verify-compose.sh` for the
+same test as CI: an isolated Compose project, the HTTP smoke test, the
+20-case replay, and checks for zero writes or email. The dev container
+uses the Docker-in-Docker feature with Compose v2.
+
 ## Development checks
 
 From the repository root on Windows:

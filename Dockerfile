@@ -14,6 +14,7 @@ RUN python -m venv /app/.venv \
 COPY src ./src
 COPY config ./config
 COPY data ./data
+COPY eval ./eval
 COPY scripts/seed_sample.py ./scripts/seed_sample.py
 USER 10001:10001
 CMD ["python", "-m", "jobs.run_worker"]

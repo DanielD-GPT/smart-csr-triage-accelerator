@@ -3,7 +3,6 @@ param location string
 param tags object
 param prod bool
 param subnet string
-param endpointsSubnet string
 param vnetId string
 param workspaceId string
 param app array
@@ -68,7 +67,7 @@ resource env 'Microsoft.App/managedEnvironments@2025-07-01' = {
     publicNetworkAccess: privateNetwork ? 'Disabled' : 'Enabled'
     vnetConfiguration: privateNetwork ? {
       infrastructureSubnetId: subnet
-      internal: false
+      internal: true
     } : null
     workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
     appLogsConfiguration: { destination: 'azure-monitor' }
@@ -86,33 +85,14 @@ resource diag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
     ]
   }
 }
-resource endpoint 'Microsoft.Network/privateEndpoints@2024-01-01' = if (privateNetwork) {
-  name: '${stem}-apps-pe'
-  location: location
-  tags: tags
-  properties: {
-    subnet: { id: endpointsSubnet }
-    privateLinkServiceConnections: [{
-      name: 'apps'
-      properties: { privateLinkServiceId: env.id, groupIds: ['managedEnvironments'] }
-    }]
+module internalDns './apps-dns.bicep' = if (privateNetwork) {
+  name: 'apps-dns'
+  params: {
+    domain: env.properties.defaultDomain
+    address: env.properties.staticIp
+    vnetId: vnetId
+    tags: tags
   }
-}
-resource dns 'Microsoft.Network/privateDnsZones@2020-06-01' = if (privateNetwork) {
-  name: 'privatelink.${location}.azurecontainerapps.io'
-  location: 'global'
-  tags: tags
-}
-resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = if (privateNetwork) {
-  parent: dns
-  name: '${stem}-link'
-  location: 'global'
-  properties: { registrationEnabled: false, virtualNetwork: { id: vnetId } }
-}
-resource zoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = if (privateNetwork) {
-  parent: endpoint
-  name: 'default'
-  properties: { privateDnsZoneConfigs: [{ name: 'apps', properties: { privateDnsZoneId: dns.id } }] }
 }
 
 resource servicesApps 'Microsoft.App/containerApps@2025-01-01' = [for (service, i) in services: if (deployWorkloads) {

@@ -17,6 +17,10 @@ param rawRetentionDays int = 30
 param logRetentionDays int = 30
 @description('TODO(customer): Approved second Cosmos region; empty keeps zone-only resilience.')
 param secondaryRegion string = ''
+@description('TODO(customer): Approved and supported secondary region for Log Analytics replication.')
+param logReplicaRegion string = ''
+@description('TODO(customer): Approved secondary region for Premium ACR replication.')
+param registryReplicaRegion string = ''
 @description('TODO(customer): Choose models and versions present in your regional catalog before enabling.')
 param modelDeployments array = []
 @description('TODO(customer): Immutable ACR image repository path plus commit tag. Empty deploys foundation only.')
@@ -51,16 +55,17 @@ resource identities 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31
   tags: resourceTags
 }]
 
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+resource logs 'Microsoft.OperationalInsights/workspaces@2025-02-01' = {
   name: '${stem}-logs'
   location: location
-  tags: resourceTags
+  tags: union(resourceTags, { csr_workspace_replica: prod && empty(logReplicaRegion) ? 'prod-pending' : 'not-pending' })
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: logRetentionDays
     features: { disableLocalAuth: true }
     publicNetworkAccessForIngestion: privateNetworking ? 'Disabled' : 'Enabled'
     publicNetworkAccessForQuery: privateNetworking ? 'Disabled' : 'Enabled'
+    replication: prod && !empty(logReplicaRegion) ? { enabled: true, location: logReplicaRegion } : { enabled: false }
   }
 }
 
@@ -98,7 +103,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: take('${compact}raw', 24)
   location: location
   kind: 'StorageV2'
-  sku: { name: prod ? 'Standard_ZRS' : 'Standard_LRS' }
+  sku: { name: 'Standard_ZRS' }
   tags: resourceTags
   properties: {
     allowSharedKeyAccess: false
@@ -176,6 +181,27 @@ resource inbox 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
   }
 }
 
+resource busDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'central'
+  scope: bus
+  properties: {
+    workspaceId: logs.id
+    // RuntimeAuditLogs is available only on Premium.
+    logs: prod || privateNetworking ? [{ category: 'RuntimeAuditLogs', enabled: true }] : [{ category: 'OperationalLogs', enabled: true }]
+    metrics: [{ category: 'AllMetrics', enabled: true }]
+  }
+}
+
+resource vaultDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'central'
+  scope: vault
+  properties: {
+    workspaceId: logs.id
+    logs: [{ category: 'AuditEvent', enabled: true }]
+    metrics: [{ category: 'AllMetrics', enabled: true }]
+  }
+}
+
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: '${stem}-db'
   location: location
@@ -190,9 +216,10 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
     consistencyPolicy: { defaultConsistencyLevel: 'Session' }
     capabilities: prod ? [] : [{ name: 'EnableServerless' }]
     enableAutomaticFailover: prod && !empty(secondaryRegion)
-    backupPolicy: prod
-      ? { type: 'Continuous', continuousModeProperties: { tier: 'Continuous30Days' } }
-      : { type: 'Periodic', periodicModeProperties: { backupIntervalInMinutes: 240, backupRetentionIntervalInHours: 8 } }
+    backupPolicy: {
+      type: 'Continuous'
+      continuousModeProperties: { tier: prod ? 'Continuous30Days' : 'Continuous7Days' }
+    }
     locations: concat([{
       locationName: location
       failoverPriority: 0
@@ -254,7 +281,7 @@ resource search 'Microsoft.Search/searchServices@2025-05-01' = {
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: 'csracr${compact}'
   location: location
-  tags: resourceTags
+  tags: union(resourceTags, { csr_registry_replica: prod && empty(registryReplicaRegion) ? 'prod-pending' : 'not-pending' })
   sku: { name: privateNetworking ? 'Premium' : 'Basic' }
   properties: {
     adminUserEnabled: false
@@ -262,6 +289,14 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
     networkRuleBypassOptions: 'None'
     policies: privateNetworking ? { exportPolicy: { status: 'disabled' } } : null
   }
+}
+
+resource registryReplica 'Microsoft.ContainerRegistry/registries/replications@2023-07-01' = if (prod && !empty(registryReplicaRegion)) {
+  parent: registry
+  name: registryReplicaRegion
+  location: registryReplicaRegion
+  tags: resourceTags
+  properties: { regionEndpointEnabled: true }
 }
 
 resource ai 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
@@ -352,7 +387,6 @@ module apps 'apps.bicep' = {
     tags: resourceTags
     prod: prod
     subnet: privateNetworking ? network!.outputs.appsSubnet : ''
-    endpointsSubnet: privateNetworking ? network!.outputs.endpointsSubnet : ''
     vnetId: privateNetworking ? network!.outputs.vnetId : ''
     workspaceId: logs.id
     app: applications
@@ -386,7 +420,6 @@ module monitor 'monitor.bicep' = {
     busName: bus.name
     cosmosName: cosmos.name
     searchName: search.name
-    vaultName: vault.name
     storageName: storage.name
     registryName: registry.name
     aiName: ai.name
