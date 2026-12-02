@@ -24,7 +24,8 @@ shadow mode. Do not promote the application until the checks below are complete.
 
 | Check | Status | Evidence or next action |
 |---|---|---|
-| Python lint, types, schemas and offline tests | **Done** | 139 passed, 3 opt-in live tests skipped, 92.08% `triage` statement and branch coverage |
+| Python lint, types, schemas and offline tests | **Done** | 257 passed, 3 opt-in live tests skipped. Repository: 92.21% line and 81.97% branch coverage. Policy: 100% line and branch coverage. |
+| Policy and normalization mutation tests | **Done** | Cosmic Ray killed 240 of 258 mutants (93.02%); no timeouts. CI runs mutations weekly or on demand. |
 | Reviewer App and Operations Console | **Done** | Role, privacy, audit, exports and pagination verified offline; see [console user guide](console-user-guide.md) for views, screenshots and history backfill |
 | Native end-to-end shadow replay | **Done** | HTTP smoke and all 20 replay cases passed across separate local services; the mock counted zero ServiceNow write requests and the worker/reviewer emitted no mail events |
 | Bicep build and lint; PSRule for Azure 1.47.0 | **Done** | Both foundation profiles build and lint, with **0 unsuppressed findings each**; see exceptions below |

@@ -31,7 +31,7 @@ stages:
               .venv/bin/python -m ruff format --check
               .venv/bin/python -m mypy
               .venv/bin/python scripts/export_schemas.py --check
-              .venv/bin/python -m pytest
+              .venv/bin/python scripts/verify_coverage.py
               .venv/bin/python eval/replay.py
       - job: infrastructure
         pool:

@@ -59,9 +59,30 @@ py -3.12 -m venv .venv
 ```
 
 On Linux/macOS, use `python3.12 -m venv .venv` and `.venv/bin/python`. All
-installation targets the verified project virtualenv. `pytest` enforces at
-least 80% statement and branch coverage on `triage`. Run the full suite without
-live settings by default.
+installation targets the verified project virtualenv. The test task and CI
+measure line and branch coverage separately across all production Python,
+including repository scripts and the replay tool. The branch floors are
+100% for `policy.py`, 90% for `triage`, and 80% for each other package and the
+repository overall. CI also rejects regressions below the committed coverage
+baseline and prints the ten least-covered files with their missing lines.
+Each baseline entry stores covered lines, total statements, covered branches,
+and total branches, in that order. Raise it when an intentional test change
+improves coverage.
+Run the full suite without live settings by default.
+
+The weekly and manually triggered **Decision mutation tests** workflow checks
+policy and normalization with Cosmic Ray. After running `tasks.py setup`,
+install the separate lock and run it locally:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import sys,pathlib; assert sys.version_info[:2] == (3,12) and pathlib.Path(sys.prefix).resolve() == pathlib.Path('.venv').resolve()"
+.\.venv\Scripts\python.exe -m pip --require-virtualenv install --require-hashes -r requirements-mutation.lock
+.\.venv\Scripts\python.exe scripts\run_mutation.py
+```
+
+The runner mutates temporary copies, not the worktree. Per-mutant results are
+written to `reports/mutation`. The score requires at least 85% actual test
+failures; a timeout is not counted as a kill.
 
 ## Azure
 

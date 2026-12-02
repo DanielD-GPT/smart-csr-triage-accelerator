@@ -46,7 +46,7 @@ def main() -> None:
             [str(_PYTHON), "-m", "mypy"],
             [str(_PYTHON), "scripts/export_schemas.py", "--check"],
         ],
-        "test": [[str(_PYTHON), "-m", "pytest"]],
+        "test": [[str(_PYTHON), "scripts/verify_coverage.py"]],
         "run-local": [["docker", "compose", "up", "--wait", "--build"]],
         "replay": [[str(_PYTHON), "eval/replay.py"]],
         "seed-sample-data": [

@@ -3,7 +3,7 @@ import string
 import pytest
 
 from triage.models import CanonicalItem, Source
-from triage.normalize import fingerprint, html_to_text, normalize_signature
+from triage.normalize import clean_key, fingerprint, html_to_text, normalize_signature, word_tokens
 
 
 @pytest.mark.parametrize(
@@ -45,12 +45,51 @@ def test_html_keeps_visible_text_only() -> None:
     assert html_to_text(html) == "Batch failed Load & parse Try again"
 
 
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ("<template><head>hidden</template><p>visible", "visible"),
+        ("<head><template>hidden</head><p>visible", "visible"),
+        ("head<div>body</div>tail", "head body tail"),
+        ("before<template/>after", "beforeafter"),
+        ("a<p>l<em>o</em>ad</p>b&nbsp;&#x26; c", "a load b & c"),
+        ("a<!-- comment -->b<br />c", "ab c"),
+        ("a<template><p>b</p></template>c", "ac"),
+        ("  Alpha <b></b> Beta\n\tGamma", "Alpha Beta Gamma"),
+    ],
+)
+def test_html_whitespace_and_parser_recovery(html: str, expected: str) -> None:
+    assert html_to_text(html) == expected
+
+
+def test_unicode_casefold_and_token_boundaries_are_canonical() -> None:
+    assert clean_key("  \uff33tra\u00dfe \t\uff21  ") == "strasse a"
+    assert word_tokens("a_b/c+d E403") == ("a", "b", "c", "d", "e403")
+    assert normalize_signature(" E403 E403  REQ-123  B  E403") == "e403 b"
+    assert normalize_signature("x" * 511 + " error") == "x" * 511
+
+
 def test_fixture_fingerprint(alert: CanonicalItem) -> None:
     assert alert.fingerprint == fingerprint(
         oem_name=alert.oem_name,
         affected_job=alert.affected_job,
         error_signature=alert.error_signature,
         source=alert.source,
+    )
+
+
+def test_fingerprint_serializes_unicode_before_hashing() -> None:
+    import hashlib
+
+    canonical = b'["m\\u00fcnchen","job","timeout","csr"]'
+    assert (
+        fingerprint(
+            oem_name="M\u00fcnchen",
+            affected_job="Job",
+            error_signature="timeout",
+            source=Source.CSR,
+        )
+        == hashlib.sha256(canonical).hexdigest()
     )
 
 

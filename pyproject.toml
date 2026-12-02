@@ -56,5 +56,10 @@ files = ["src", "scripts", "tests", "eval", "tasks.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-config --strict-markers --cov=triage --cov-branch --cov-report=term-missing --cov-fail-under=80"
+addopts = "--strict-config --strict-markers"
 markers = ["live: opt-in, read-only or synthetic tests against configured external services"]
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = ["tests/*", ".venv/*", "reports/*", "build/*", "dist/*"]

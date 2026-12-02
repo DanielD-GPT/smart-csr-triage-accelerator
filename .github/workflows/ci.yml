@@ -28,7 +28,7 @@ jobs:
       - run: .venv/bin/python scripts/export_schemas.py --check
       - run: .venv/bin/python scripts/create_agent.py
       - run: .venv/bin/python scripts/smoke_triage.py
-      - run: .venv/bin/python -m pytest
+      - run: .venv/bin/python scripts/verify_coverage.py
       - run: .venv/bin/python eval/replay.py
   compose:
     runs-on: ubuntu-latest
