@@ -94,6 +94,7 @@ class CosmosState:
             "AND (IS_NULL(@group) OR c.group_id=@group) ORDER BY c.received_at DESC"
         )
         count = 0
+        # VERIFY: Exercise partitioned and cross-partition reads in the deployed Cosmos account.
         async for result in self.decisions.query_items(
             query=query, parameters=parameters, partition_key=day
         ):

@@ -59,6 +59,7 @@ class FoundryClassifier:
             span.set_attribute("triage.prompt_revision", pin.prompt_revision)
             started = perf_counter()
             try:
+                # VERIFY: Confirm the selected deployment honors version pinning and store=False.
                 response = await self._client.responses.create(
                     input=request.content,
                     store=False,

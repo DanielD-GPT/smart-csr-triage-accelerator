@@ -18,6 +18,8 @@ from triage.worker import Worker, drive
 
 
 async def run(settings: Settings, *, once: bool) -> None:
+    if settings.backend == "azure" and settings.llm_mode == "fake":
+        raise ValueError("Synthetic classification is only supported by the local worker")
     start("worker", settings)
     async with AsyncExitStack() as stack:
         state = await stack.enter_async_context(open_state(settings))

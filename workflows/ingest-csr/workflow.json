@@ -10,7 +10,7 @@
         "inputs": {
           "host": { "connection": { "referenceName": "sql" } },
           "method": "get",
-          "path": "/v2/datasets/@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_SERVER'))) },@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_DATABASE')))}/tables/@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_TABLE')))}/onupdateditems"
+          "path": "/v2/datasets/@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_SERVER')))},@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_DATABASE')))}/tables/@{encodeURIComponent(encodeURIComponent(appsetting('CSR_SQL_TABLE')))}/onupdateditems"
         },
         "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
       }

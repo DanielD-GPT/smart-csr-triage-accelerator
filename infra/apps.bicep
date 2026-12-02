@@ -157,6 +157,7 @@ resource servicesApps 'Microsoft.App/containerApps@2025-01-01' = [for (service, 
         maxReplicas: i == 0 ? 10 : 3
         rules: i == 0 ? [{
           name: 'servicebus'
+          // VERIFY: Confirm the scaler can read queue metrics with the scoped identity.
           custom: {
             type: 'azure-servicebus'
             identity: app[i].id
