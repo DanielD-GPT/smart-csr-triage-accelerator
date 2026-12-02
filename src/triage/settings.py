@@ -1,10 +1,12 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from triage.models import RunMode, Score
+
+type FieldName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 
 
 class Thresholds(BaseModel):
@@ -51,8 +53,22 @@ class Settings(BaseSettings, Thresholds):
     azure_client_id: str | None = None
     foundry_agent_pins_secret: str = "smart-csr-triage-agent-pins"
     foundry_deployment_sku: Literal["GlobalStandard", "DataZoneStandard"] = "GlobalStandard"
+    search_endpoint: HttpUrl | None = None
+    search_index: str = "triage-incidents-v1"
+    embedding_deployment: str = "text-embedding-3-large"
+    servicenow_mode: Literal["mock", "live"] = "mock"
+    servicenow_url: HttpUrl | None = None
+    servicenow_client_id: str | None = None
+    servicenow_client_secret_name: str = "servicenow-oauth-client-secret"
+    servicenow_oem_field: FieldName = "u_oem_name"
+    servicenow_job_field: FieldName = "u_affected_job"
+    servicenow_open_states: str = "1,2,3"
+    servicenow_closed_states: str = "6,7,8"
+    servicenow_page_size: Annotated[int, Field(ge=1, le=500)] = 100
+    servicenow_max_pages: Annotated[int, Field(ge=2, le=1000)] = 200
+    servicenow_sync_hours: Annotated[int, Field(ge=1, le=336)] = 168
 
-    @field_validator("foundry_project_endpoint", "key_vault_url")
+    @field_validator("foundry_project_endpoint", "key_vault_url", "search_endpoint")
     @classmethod
     def https_without_credentials(cls, url: HttpUrl | None) -> HttpUrl | None:
         if url is not None and (

@@ -7,7 +7,7 @@ and Power BI reporting are outside this accelerator's scope.
 ## Status
 
 The local Python contracts, normalization, deterministic rules, decision policy,
-Foundry adapter, and verification pipeline are implemented. The diagram shows
+Foundry adapter, ServiceNow read sync, duplicate retrieval, and verification pipeline are implemented. The diagram shows
 the **target** architecture, not a deployed system. The repository does not yet
 support `azd up` or connect to live sources. Never put real payloads or
 credentials in the repository.
@@ -65,6 +65,7 @@ After changing dependencies, regenerate the development lock with
 ## Docs
 
 - [Architecture](docs/architecture.md): target data flow, isolation and storage.
+- [Deployment guide](docs/deployment-guide.md): index bootstrap and opt-in live verification.
 - [Handoff status](docs/handoff-summary.md): verified scope, customer inputs, and remaining work.
 - [Model selection](docs/model-selection.md): agent versions, preflight, and model safety.
 - [Settings template](config/app_settings.template.env): supported settings and defaults.
