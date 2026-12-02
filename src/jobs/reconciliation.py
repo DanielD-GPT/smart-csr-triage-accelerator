@@ -14,6 +14,7 @@ from triage.normalize import clean_key, normalize_signature, word_tokens
 from triage.records import DecisionRecord
 from triage.settings import Settings
 from triage.storage import StateStore
+from triage.telemetry import start as start_telemetry
 
 _LOG = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ async def main() -> None:
         parser.error("Wait until every item has had a full 24-hour observation window.")
     start = datetime.combine(day, time.min, tzinfo=UTC) - timedelta(minutes=5)
     settings = Settings()
+    start_telemetry("reconciliation", settings)
     incidents: list[Incident] = []
     async with open_servicenow(settings) as feed:
         async for page in feed.pages(start, end):

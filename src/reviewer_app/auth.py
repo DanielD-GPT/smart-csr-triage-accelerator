@@ -15,6 +15,13 @@ def reviewer_identity(request: Request, settings: Settings) -> str:
         return "local-reviewer"
     if settings.reviewer_group_id is None or settings.reviewer_tenant_id is None:
         raise HTTPException(503, "Reviewer authentication is not configured")
+    tenant, reviewer, groups = azure_principal(request)
+    if tenant != str(settings.reviewer_tenant_id) or str(settings.reviewer_group_id) not in groups:
+        raise HTTPException(403, "Reviewer group membership required")
+    return reviewer
+
+
+def azure_principal(request: Request) -> tuple[str, str, list[str]]:
     # Container Apps Easy Auth authenticates and injects this header; direct access is prohibited.
     principal = request.headers.get("x-ms-client-principal", "")
     if not principal or len(principal) > 32768:
@@ -29,12 +36,7 @@ def reviewer_identity(request: Request, settings: Settings) -> str:
             val for key, val in claims if key.rsplit("/", 1)[-1] in ("oid", "objectidentifier")
         )
         groups = [val for key, val in claims if key.rsplit("/", 1)[-1] == "groups"]
-        allowed = (
-            tenant == str(settings.reviewer_tenant_id) and str(settings.reviewer_group_id) in groups
-        )
         reviewer = str(UUID(user))
     except (ValueError, KeyError, TypeError, StopIteration, binascii.Error):
         raise HTTPException(401, "Invalid Entra principal") from None
-    if not allowed:
-        raise HTTPException(403, "Reviewer group membership required")
-    return reviewer
+    return str(tenant), reviewer, groups

@@ -1,7 +1,79 @@
 # Deployment guide
 
-This checkpoint does not yet provision Azure. The following steps apply to an
-approved test environment with the dependent resources already provisioned.
+## Infrastructure and provider validation
+
+The default `dev` parameters prioritize POC cost. The `prod` profile uses
+zone-redundant Premium Service Bus and Container Apps, zone-redundant Cosmos
+with continuous backup, three Search replicas, private service endpoints and
+DNS, a purge-protected vault, and a delete lock. App instances use at least two
+replicas in production. Zone support, quota, private DNS, egress, regional
+model availability, and compatibility with customer Azure Policy all require
+validation in the target Azure environment.
+
+Run local template and policy checks before attempting either profile:
+
+```powershell
+.\scripts\verify-infra.ps1 -Policy   # Requires PSRule.Rules.Azure
+```
+
+The script writes separate PSRule reports under `reports/infra`. The dev
+profile deliberately trades off redundancy, private networking, and Search
+SLA. For prod, review the remaining provider/policy evidence before go-live:
+network security groups and approved egress, regional registry and workspace
+replication, and audit-log resource linkage. The production Container Apps
+environment uses an external ingress type with public network access disabled
+and a private endpoint; PSRule's internal-only rule may still flag it. Verify
+the public endpoint is inaccessible and private ingress works rather than
+waiving the rule based on template inspection alone.
+
+In the customer-approved subscription, create the target resource group
+through the customer's normal process, then run both read-only previews.
+Supply non-default parameters for the workload pass as well as the foundation
+pass; otherwise the optional apps and model deployments are not evaluated.
+
+```powershell
+az deployment group what-if --subscription "<approved-subscription>" --resource-group "<dev-rg>" --parameters infra\main.dev.bicepparam
+az deployment group what-if --subscription "<approved-subscription>" --resource-group "<prod-rg>" --parameters infra\main.prod.bicepparam
+```
+
+`azd provision` (or `azd up` with no services configured) uses the foundation
+wrapper. Set `CSR_PROFILE=prod` in the azd environment for a prod foundation.
+The image, app registrations, and model parameters are deliberately not
+guessed. Deploy workloads in a second pass after the image and pins exist.
+
+## Standard Logic Apps
+
+Use the optional `infra/workflow-host.bicep` module for an approved Workflow
+Service Plan, dedicated runtime storage, Azure Files share, and network. Do
+not use the keyless raw intake storage as workflow runtime storage. A standard
+Azure Files content mount uses a dedicated storage connection from a
+Key Vault reference, not a literal connection string in Bicep or app settings.
+For prod, attach the delegated runtime subnet, route content over the VNet,
+and configure private endpoints and DNS for storage and the app/SCM endpoint
+before deploying the ZIP from a private runner.
+
+1. In `workflows/`, authorize a managed Office 365 connection for the shared
+   mailbox and a SQL connection for the managed identity (Azure SQL) or the
+   approved on-premises data gateway. Assign the system identity access to
+   each API connection; select only one SQL feed. Grant only the approved
+   read permissions using `infra/sql-reader.sql` as a starting point.
+2. Set `MAIL_MANAGED_API_ID`, `MAIL_CONNECTION_ID`, `MAIL_CONNECTION_RUNTIME_URL`,
+   `ALERT_MAILBOX_ADDRESS`, `SQL_MANAGED_API_ID`, `SQL_CONNECTION_ID`,
+   `SQL_CONNECTION_RUNTIME_URL`, `CSR_SQL_SERVER`, `CSR_SQL_DATABASE`, and
+   `CSR_SQL_TABLE`. Configure `CSR_ID_COLUMN`, `CSR_VERSION_COLUMN`,
+   `CSR_UTC_COLUMN`, `CSR_SUBJECT_COLUMN`, `CSR_BODY_COLUMN`, `CSR_OEM_COLUMN`,
+   and `CSR_JOB_COLUMN`. The SQL object must support the connector's
+   row-version trigger. Use `MAIL_POLL_MINUTES=1` and `CSR_POLL_MINUTES=1`
+   where supported; actual source-to-decision latency includes polling.
+3. Set `INTAKE_URL` from the workload deployment and `INTAKE_AUDIENCE` to
+   the registered intake API audience. Pass the workflow's system-assigned
+   principal object ID into the app deployment. The API denies other callers.
+4. Package the contents of `workflows/` (not the enclosing directory) and
+   deploy via authorized ZIP deployment. Test one synthetic message and one
+   SQL row update. Verify connector output field names, polling cadence,
+   replay IDs, raw blob persistence, and one decision per intended revision.
+   The workflow archives the received body and normalized source envelope;
+   attachments and complete original MIME are not ingested.
 
 ## Set up the duplicate incident index
 

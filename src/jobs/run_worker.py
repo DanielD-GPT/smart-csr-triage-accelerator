@@ -13,10 +13,12 @@ from triage.llm import Classifier, FixtureClassifier
 from triage.retrieval import IncidentSearch
 from triage.rules import RuleEngine
 from triage.settings import Settings
+from triage.telemetry import start
 from triage.worker import Worker, drive
 
 
 async def run(settings: Settings, *, once: bool) -> None:
+    start("worker", settings)
     async with AsyncExitStack() as stack:
         state = await stack.enter_async_context(open_state(settings))
         inbox = await stack.enter_async_context(open_inbox(settings))

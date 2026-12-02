@@ -1,0 +1,30 @@
+targetScope = 'subscription'
+
+param environmentName string
+param location string
+@allowed(['dev', 'prod'])
+param profile string = 'dev'
+param resourceGroupName string = 'rg-csr-${environmentName}'
+
+resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+  name: resourceGroupName
+  location: location
+  tags: { 'azd-env-name': environmentName, application: 'smart-csr' }
+}
+
+module foundation './main.bicep' = {
+  name: 'smart-csr-${environmentName}'
+  scope: rg
+  params: {
+    profile: profile
+    location: location
+    tags: { 'azd-env-name': environmentName }
+  }
+}
+
+output AZURE_RESOURCE_GROUP string = rg.name
+output AZURE_CONTAINER_REGISTRY_NAME string = foundation.outputs.AZURE_CONTAINER_REGISTRY_NAME
+output AZURE_CONTAINER_REGISTRY_ENDPOINT string = foundation.outputs.AZURE_CONTAINER_REGISTRY_ENDPOINT
+output FOUNDRY_PROJECT_ENDPOINT string = foundation.outputs.FOUNDRY_PROJECT_ENDPOINT
+output SEARCH_ENDPOINT string = foundation.outputs.SEARCH_ENDPOINT
+output KEY_VAULT_URL string = foundation.outputs.KEY_VAULT_URL

@@ -81,8 +81,12 @@ class Settings(BaseSettings, Thresholds):
     reviewer_url: HttpUrl | None = None
     reviewer_group_id: UUID | None = None
     reviewer_tenant_id: UUID | None = None
+    raw_storage_endpoint: HttpUrl | None = None
+    intake_principal_id: UUID | None = None
+    applicationinsights_connection_string: str | None = None
 
     @field_validator(
+        "raw_storage_endpoint",
         "foundry_project_endpoint",
         "key_vault_url",
         "search_endpoint",

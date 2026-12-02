@@ -20,6 +20,7 @@ from triage.records import DecisionRecord, Review
 from triage.router import EffectRouter
 from triage.settings import Settings
 from triage.storage import StateConflict, StateStore
+from triage.telemetry import start
 
 type View = Literal["pending", "shadow", "mismatches", "p1", "suppressed"]
 _VIEWS = ("pending", "shadow", "mismatches", "p1", "suppressed")
@@ -192,6 +193,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         nonlocal active_store, active_effects
+        start("reviewer", configuration)
         if configuration.backend == "azure" and not (
             configuration.reviewer_group_id
             and configuration.reviewer_tenant_id

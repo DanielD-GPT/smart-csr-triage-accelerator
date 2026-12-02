@@ -6,6 +6,7 @@ from triage.models import RunMode
 from triage.router import EffectRouter
 from triage.settings import Settings
 from triage.storage import StateStore
+from triage.telemetry import start
 
 
 async def flush(store: StateStore, router: EffectRouter, now: datetime) -> None:
@@ -26,6 +27,7 @@ async def flush(store: StateStore, router: EffectRouter, now: datetime) -> None:
 
 async def main() -> None:
     settings = Settings()
+    start("flush", settings)
     if settings.run_mode is RunMode.SHADOW:
         return
     async with open_state(settings) as store, open_outputs(settings, store) as router:

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from integrations.search_indexer import IncidentIndex, open_search_index
 from integrations.servicenow import IncidentFeed, open_servicenow
 from triage.settings import Settings
+from triage.telemetry import start
 
 
 async def sync(source: IncidentFeed, index: IncidentIndex, *, end: datetime, hours: int) -> int:
@@ -17,6 +18,7 @@ async def sync(source: IncidentFeed, index: IncidentIndex, *, end: datetime, hou
 
 async def main() -> None:
     settings = Settings()
+    start("sync", settings)
     if settings.servicenow_sync_hours < settings.duplicate_window_hours:
         raise ValueError("SERVICENOW_SYNC_HOURS must cover DUPLICATE_WINDOW_HOURS")
     async with open_servicenow(settings) as source, open_search_index(settings) as index:
