@@ -63,3 +63,15 @@ Never automatically retry a claimed or uncertain write/mail. Inspect the
 record, the ServiceNow correlation field or journal, and mailbox sent items
 before an operator resolves the state. Run `python -m jobs.flush_groups`
 periodically to flush mature groups after a late-arrival grace period.
+
+## Reviewer identity
+
+Register a single-tenant Entra web app with the Container Apps callback
+`https://<reviewer-host>/.auth/login/aad/callback` and require platform Easy
+Auth on the reviewer. Configure the tenant-specific issuer and expected client
+audience. Enable the reviewer security group claim and restrict application
+assignment to that group. The reviewer denies missing or overage group claims;
+for large memberships use the groups assigned to the app. Never expose the
+reviewer container port directly or forward untrusted identity headers via
+another ingress. Validate that only Azure's authentication layer can inject
+the principal header. The local mock identity is not for deployment.

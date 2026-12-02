@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -78,6 +79,8 @@ class Settings(BaseSettings, Thresholds):
     review_inbox_address: str | None = None
     review_sender_address: str | None = None
     reviewer_url: HttpUrl | None = None
+    reviewer_group_id: UUID | None = None
+    reviewer_tenant_id: UUID | None = None
 
     @field_validator(
         "foundry_project_endpoint",

@@ -1,10 +1,18 @@
 from datetime import datetime
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime
 
-from triage.models import Candidate, CanonicalItem, Contract, PolicyDecision, RunMode, TriageResult
+from triage.models import (
+    Action,
+    Candidate,
+    CanonicalItem,
+    Contract,
+    PolicyDecision,
+    RunMode,
+    TriageResult,
+)
 
 
 class Group(Contract):
@@ -34,6 +42,9 @@ class Review(Contract):
     reviewed_at: AwareDatetime
     reason: str
     approved: bool
+    verdict: Literal["agree", "correct", "reject"] = "agree"
+    prior_action: Action | None = None
+    prior_model: dict[str, object] | None = None
 
 
 class DecisionRecord(Contract):
@@ -55,6 +66,7 @@ class DecisionRecord(Contract):
     flush_state: str = "pending"
     servicenow_ticket: str | None = None
     revision: int = 0
+    reconciliation: str | None = None
 
     @property
     def received_date(self) -> str:
